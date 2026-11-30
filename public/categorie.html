@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#232c5a"><meta name="description" content="Explorez les catégories de produits BUROGRAPH.">
+  <title>Catégories — BUROGRAPH</title><link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="catalog">
+  <a class="skip-link" href="#main">Aller au contenu</a><div id="app-header"></div>
+  <main id="main" class="container">
+    <div class="page-head"><p class="eyebrow">Nos univers</p><h1 id="cat-title">Catégories</h1><p class="lead">Choisissez une catégorie pour trouver rapidement vos produits.</p></div>
+    <div class="toolbar"><nav id="chips" class="chips" aria-label="Catégories"></nav><div class="filters">
+      <label>Trier par<select id="sort"><option value="sales">Meilleures ventes</option><option value="views">Plus consultés</option><option value="new">Nouveautés</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom</option></select></label>
+      <label>Disponibilité<select id="availability"><option value="all">Tous les produits</option><option value="stock">En stock</option><option value="low">Stock faible</option></select></label>
+      <label>Marque<select id="brand"><option value="">Toutes les marques</option></select></label>
+      <label>Prix minimum<input id="min-price" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      <label>Prix maximum<input id="max-price" type="number" min="0" step="1" inputmode="numeric" placeholder="Sans limite"></label>
+    </div></div>
+    <p id="result-count" class="result-count" aria-live="polite"></p><div id="catalog-grid" class="grid" aria-live="polite"></div>
+    <div id="catalog-empty" class="empty" hidden><h2>Aucun produit dans cette catégorie</h2><p>Choisissez une autre catégorie.</p></div>
+  </main><div id="app-footer"></div>
+  <script src="js/config.js"></script><script src="js/data.js"></script><script src="js/store.js"></script><script src="js/ui.js"></script><script src="js/chatbot.js"></script><script src="js/catalog.js"></script>
+</body>
+</html>

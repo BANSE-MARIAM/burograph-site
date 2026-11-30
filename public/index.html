@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#232c5a">
+  <meta name="description" content="BUROGRAPH - Fournitures scolaires, bureautiques et solutions informatiques.">
+  <title>BUROGRAPH - Scolaire, Bureautique, Informatique</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="home">
+  <a class="skip-link" href="#main">Aller au contenu</a>
+  <div id="app-header"></div>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow">BUROGRAPH</p>
+          <h1>Équipez votre école, votre bureau et votre entreprise</h1>
+          <p class="lead">Découvrez une sélection de fournitures scolaires, matériels bureautiques et solutions informatiques adaptées aux particuliers, établissements et organisations.</p>
+          <div class="hero-actions">
+            <a class="btn btn-navy" href="catalogue.html">Voir le catalogue</a>
+            <a class="btn btn-gold" href="devis.html">Demander un devis</a>
+          </div>
+        </div>
+        <div class="hero-logo">
+          <img src="assets/logo.jpg" alt="Logo BUROGRAPH">
+        </div>
+      </div>
+    </section>
+
+    <div class="container trust" aria-label="Avantages BUROGRAPH">
+      <article><strong>Qualité garantie</strong><span>Produits sélectionnés pour les professionnels</span></article>
+      <article><strong>Livraison</strong><span>Sur toute l'étendue du territoire</span></article>
+      <article><strong>Devis proforma</strong><span>Rapide, clair et téléchargeable</span></article>
+      <article><strong>Horaires étendus</strong><span>Lundi au vendredi, 8h - 18h</span></article>
+    </div>
+
+    <section class="section" aria-labelledby="promotions-title">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Offres du moment</p>
+            <h2 id="promotions-title">Promotions</h2>
+          </div>
+        </div>
+        <div id="promo-root" class="promo" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="categories-title">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Nos univers</p>
+            <h2 id="categories-title">Explorer les catégories</h2>
+          </div>
+          <a href="catalogue.html">Voir tout le catalogue</a>
+        </div>
+        <div class="cats">
+          <a class="cat-card" href="catalogue.html?cat=scolaire">
+            <span aria-hidden="true" data-icon="book"></span>
+            <h3>Fournitures scolaires</h3>
+            <p>Cahiers, stylos, cartables, matériel pédagogique.</p>
+            <small data-count="scolaire">0 produits</small>
+          </a>
+          <a class="cat-card" href="catalogue.html?cat=bureautique">
+            <span aria-hidden="true" data-icon="desk"></span>
+            <h3>Fournitures bureautiques</h3>
+            <p>Papier, classement, organisation et équipements.</p>
+            <small data-count="bureautique">0 produits</small>
+          </a>
+          <a class="cat-card" href="catalogue.html?cat=informatique">
+            <span aria-hidden="true" data-icon="screen"></span>
+            <h3>Informatique</h3>
+            <p>Ordinateurs, imprimantes, accessoires et consommables.</p>
+            <small data-count="informatique">0 produits</small>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="trends-title">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Sélection du moment</p>
+            <h2 id="trends-title">Produits tendances</h2>
+          </div>
+        </div>
+        <div id="trend-tabs" class="tabs" role="tablist" aria-label="Trier les produits tendances">
+          <button type="button" role="tab" aria-selected="true" data-trend="sales">Les plus vendus</button>
+          <button type="button" role="tab" aria-selected="false" data-trend="views">Les plus consultés</button>
+          <button type="button" role="tab" aria-selected="false" data-trend="new">Nouveautés</button>
+        </div>
+        <div id="trend-grid" class="grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="container">
+        <div>
+          <h2>Besoin d'une commande pour votre organisation ?</h2>
+          <p>Sélectionnez vos produits et obtenez votre facture proforma automatiquement.</p>
+        </div>
+        <div class="band-actions">
+          <a class="btn btn-gold" href="devis.html">Créer mon devis</a>
+          <a class="btn btn-ghost" href="catalogue.html">Voir le catalogue</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-footer"></div>
+  <noscript><p class="noscript">Activez JavaScript pour rechercher des produits et utiliser le panier.</p></noscript>
+
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/chatbot.js"></script>
+  <script src="js/home.js"></script>
+  <script>
+    document.querySelectorAll("[data-icon]").forEach(function (node) {
+      node.innerHTML = BG.icon(node.dataset.icon);
+    });
+  </script>
+</body>
+</html>

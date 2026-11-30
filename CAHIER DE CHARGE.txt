@@ -1,0 +1,393 @@
+Parfait. Avec ce que tu viens de m'envoyer et le logo BUROGRAPH, je te conseille de repartir sur une version plus professionnelle, plus cohérente et adaptée à ton projet réel.
+
+Titre du projet
+
+BUROGRAPH - Plateforme E-commerce de Fournitures Scolaires, Bureautiques et Informatiques avec Génération Automatique de Devis
+
+Présentation de l'entreprise
+
+BUROGRAPH est une entreprise spécialisée dans la commercialisation de :
+
+Fournitures scolaires
+Fournitures de bureau
+Matériel informatique
+Consommables informatiques
+Imprimantes et accessoires
+Équipements bureautiques
+
+Le site web permettra aux particuliers, entreprises, écoles, universités, ONG et administrations de consulter les produits, demander des devis et passer des commandes en ligne.
+
+Identité visuelle
+
+D'après ton logo, les couleurs principales sont :
+
+Bleu Marine
+#232C5A
+
+
+Utilisation :
+
+Header
+Menu de navigation
+Boutons principaux
+Pied de page
+Or / Doré
+#B88926
+
+
+Utilisation :
+
+Boutons d'action
+Promotions
+Icônes
+Éléments importants
+Blanc
+#FFFFFF
+
+
+Utilisation :
+
+Fond principal
+Cartes produits
+Formulaires
+Gris Clair
+#F5F6F8
+
+
+Utilisation :
+
+Sections secondaires
+Fonds de cartes
+Slogan
+BUROGRAPH
+Scolaire | Bureautique | Informatique
+
+
+Ou
+
+Votre partenaire en fournitures scolaires, bureautiques et solutions informatiques.
+
+Structure du site (Responsive)
+Accueil
+
+Sections :
+
+Bannière Principale
+
+Logo BUROGRAPH
+
+Texte :
+
+Équipez votre école, votre bureau et votre entreprise avec des produits de qualité.
+
+
+Boutons :
+
+Voir le catalogue
+Demander un devis
+
+Promotions défilantes
+
+Comme Amazon
+
+Exemples :
+
+-20% sur les cahiers
+Promotion sur les imprimantes HP
+Livraison offerte à partir de 50 000 FCFA
+Offres spéciales rentrée scolaire
+
+
+Carrousel automatique.
+
+Produits Tendances
+
+Affichage automatique :
+
+Produits les plus vendus
+Produits les plus consultés
+Nouveautés
+
+Exemple :
+
+Ordinateur HP
+Ramette A4
+Stylo BIC
+Imprimante Canon
+Cartouche HP
+
+Catégories
+
+✅ Scolaire
+
+✅ Bureautique
+
+✅ Informatique
+
+Catalogue Produits
+
+Chaque produit contient :
+
+Photo
+Nom
+Référence
+Prix
+Description
+Stock
+
+Exemple :
+
+Ordinateur HP 250 G9
+
+Prix : 350 000 FCFA
+
+Disponibilité :
+✅ En stock
+
+
+ou
+
+⚠ Stock faible (3 restants)
+
+
+ou
+
+❌ Rupture de stock
+
+Panier Intelligent
+
+Le client peut :
+
+✅ Ajouter
+
+✅ Modifier quantité
+
+✅ Supprimer
+
+✅ Voir le total
+
+Calcul automatique :
+
+Sous-total
+TVA
+Remise
+Total
+
+Générateur de Devis Proforma
+
+Le client sélectionne les produits puis clique :
+
+Créer mon devis
+
+Informations demandées
+Nom de la structure
+Responsable
+Téléphone
+E-mail
+Adresse
+RCCM
+NIF
+Logo de l'entreprise (optionnel)
+Génération automatique
+
+Exemple :
+
+FACTURE PROFORMA
+
+N° PF-2026-0015
+
+Client :
+ENTREPRISE ABC
+
+Produits :
+Ordinateur HP
+Quantité : 3
+Prix : 350 000 FCFA
+
+Total :
+1 050 000 FCFA
+
+PDF
+
+Le client peut :
+
+✅ Télécharger
+
+✅ Imprimer
+
+✅ Recevoir par mail
+
+Chatbot Intelligent BUROBOT
+
+Nom du chatbot :
+
+BUROBOT
+
+Questions fréquentes
+
+Question :
+
+Comment obtenir un devis ?
+
+
+Réponse :
+
+Ajoutez les produits à votre panier puis cliquez sur "Créer mon devis".
+
+
+Question :
+
+Quels sont vos horaires ?
+
+
+Réponse :
+
+Nous sommes ouverts du lundi au vendredi de 8h à 18h.
+
+
+Question :
+
+Livrez-vous partout ?
+
+
+Réponse :
+
+Oui, nous livrons sur toute l'étendue du territoire.
+
+Escalade vers l'administrateur
+
+Si BUROBOT ne trouve pas la réponse :
+
+Je n'ai pas trouvé de réponse à votre demande.
+Votre message a été transmis à notre équipe.
+
+
+Le système :
+
+✅ Enregistre le message dans Firebase
+
+✅ Envoie une notification à l'administrateur
+
+✅ Affiche le message dans le tableau de bord
+
+Gestion de Stock
+
+L'administrateur peut :
+
+Ajouter
+Produit
+Prix
+Catégorie
+Image
+Quantité
+Modifier
+Prix
+Quantité
+Description
+Supprimer
+Produit
+Alertes automatiques
+
+Stock ≤ 5
+
+⚠ Stock faible
+
+
+Stock = 0
+
+❌ Rupture de stock
+
+
+Le produit reste visible mais ne peut pas être ajouté au panier.
+
+Tableau de Bord Administrateur
+
+Statistiques :
+
+Produits
+Commandes
+Devis générés
+Demandes clients
+Produits en rupture
+
+Graphiques :
+
+Ventes mensuelles
+Produits populaires
+Évolution du stock
+Technologies retenues
+Frontend
+HTML5
+CSS3
+JavaScript Vanilla
+Backend Cloud
+Firebase Firestore
+Authentification
+Firebase Auth
+Images
+Firebase Storage
+PDF
+jsPDF
+Mail
+EmailJS
+Hébergement
+Firebase Hosting
+Prompt final pour Cursor
+Crée un site web e-commerce responsive nommé BUROGRAPH.
+
+Le design doit utiliser les couleurs du logo BUROGRAPH :
+
+Bleu Marine : #232C5A
+Or : #B88926
+Blanc : #FFFFFF
+Gris Clair : #F5F6F8
+
+Le site doit être moderne, professionnel et inspiré d'Amazon Business.
+
+Fonctionnalités :
+
+- Page d'accueil moderne
+- Catalogue de fournitures scolaires
+- Catalogue de fournitures bureautiques
+- Catalogue informatique
+- Produits tendances
+- Promotions défilantes
+- Recherche instantanée
+- Panier dynamique
+- Gestion des commandes
+- Génération automatique de devis proforma
+- Numéro automatique de devis
+- Téléchargement PDF
+- Impression PDF
+- Envoi PDF par e-mail
+- Gestion des stocks
+- Affichage stock faible
+- Affichage rupture de stock
+- Tableau de bord administrateur
+- Authentification administrateur
+
+Chatbot nommé BUROBOT :
+
+- Réponses automatiques aux questions fréquentes
+- Historique des discussions
+- Si la réponse n'est pas trouvée :
+  - enregistrer le message dans Firebase
+  - notifier l'administrateur
+  - afficher le message dans le tableau de bord
+
+Technologies :
+
+- HTML
+- CSS
+- JavaScript
+- Firebase Auth
+- Firebase Firestore
+- Firebase Storage
+- jsPDF
+- EmailJS
+
+Le site doit être entièrement responsive pour mobile, tablette et ordinateur.
+Génère tous les fichiers du projet avec une architecture professionnelle.
+
+
+Honnêtement, avec ce cahier des charges, BUROGRAPH SHOP ressemble déjà à une plateforme professionnelle comparable à un mini Amazon Business spécialisé dans les fournitures scolaires, bureautiques et informatiques.
