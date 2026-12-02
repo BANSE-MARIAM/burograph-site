@@ -15,7 +15,14 @@ window.BG = window.BG || {};
     const price = BG.priceOf(product);
     const promo = price < product.price;
     const related = BG.store.products().filter((item) => item.category === product.category && item.id !== product.id).slice(0, 4);
-    root.innerHTML = '<article class="product"><div class="product-visual">' + BG.visual(product) + '</div><div><p class="eyebrow">' +
+    const images = BG.productImages(product);
+    const thumbnails = images.length > 1 ? '<div class="product-thumbnails" aria-label="Photos du produit">' +
+      images.map((src, index) => '<button class="product-thumbnail' + (index === 0 ? ' is-active' : '') +
+        '" type="button" data-gallery-image="' + index + '" aria-label="Afficher la photo ' + (index + 1) +
+        '" aria-pressed="' + (index === 0 ? "true" : "false") + '"><img src="' + BG.esc(src) + '" alt=""></button>').join("") +
+      "</div>" : "";
+    root.innerHTML = '<article class="product"><div class="product-media"><div class="product-visual" id="product-main-visual">' + BG.visual(product) +
+      '</div>' + thumbnails + '</div><div><p class="eyebrow">' +
       BG.esc(BG.categoryLabel(product.category)) + '</p><h1>' + BG.esc(product.name) + '</h1><p class="ref">Réf. ' + BG.esc(product.ref) +
       (BG.brandOf(product) ? " · " + BG.esc(BG.brandOf(product)) : "") + '</p><p class="price">' + (promo ? "<s>" + BG.money(product.price) + "</s>" : "") + "<strong>" + BG.money(price) +
       '</strong></p><p class="stock ' + stock.cls + '">' + BG.esc(stock.label) + "</p><p>" + BG.esc(product.description) +
@@ -26,6 +33,19 @@ window.BG = window.BG || {};
       '<section class="related"><div class="section-head"><h2>Dans la même catégorie</h2><a href="catalogue.html?cat=' + BG.esc(product.category) + '">Voir tout</a></div><div class="grid">' +
       related.map(BG.card).join("") + "</div></section>";
     document.title = product.name + " — BUROGRAPH";
+    root.querySelectorAll("[data-gallery-image]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const image = images[Number(button.dataset.galleryImage)];
+        if (!image) return;
+        document.getElementById("product-main-visual").innerHTML =
+          '<img src="' + BG.esc(image) + '" alt="' + BG.esc(product.name) + '">';
+        root.querySelectorAll("[data-gallery-image]").forEach((thumbnail) => {
+          const active = thumbnail === button;
+          thumbnail.classList.toggle("is-active", active);
+          thumbnail.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      });
+    });
     const qty = document.getElementById("qty");
     const max = Math.max(product.stock, 1);
     document.getElementById("qty-dec").addEventListener("click", () => { qty.value = String(Math.max(1, Number(qty.value) - 1)); });
@@ -39,6 +59,10 @@ window.BG = window.BG || {};
       }
     });
   };
+
+  document.addEventListener("bg:data", () => {
+    if (document.getElementById("product-root")) BG.pages.product();
+  });
 
   BG.start(() => BG.pages.product());
 })();

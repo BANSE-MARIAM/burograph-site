@@ -1,6 +1,6 @@
 window.BG = window.BG || {};
 
-BG.start(function () {
+function renderPayment() {
   const root = document.getElementById("payment-root");
   const number = localStorage.getItem("bg_last_order") || "";
   const phone = BG.config.company.phone;
@@ -12,4 +12,7 @@ BG.start(function () {
     '<p>Notre équipe vous confirmera le montant final et les moyens de règlement disponibles avant tout paiement.</p>' +
     (contact ? '<p>Contact BUROGRAPH : ' + BG.esc(contact) + '</p>' : '<p>Utilisez les coordonnées communiquées par BUROGRAPH lors de la confirmation de votre commande.</p>') +
     '<div class="actions"><a class="btn btn-navy" href="compte.html">Consulter mes documents</a><a class="btn btn-ghost" href="catalogue.html">Retour au catalogue</a></div>';
-});
+}
+
+document.addEventListener("bg:data", renderPayment);
+BG.start(renderPayment);

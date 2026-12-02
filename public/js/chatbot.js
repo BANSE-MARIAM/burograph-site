@@ -8,6 +8,8 @@ BG.chatbot = {
       '<button class="chat-close" type="button" aria-label="Fermer">×</button></header><div class="chat-log" role="log" aria-live="polite"></div>' +
       '<div class="chat-quick"><button type="button">Comment obtenir un devis ?</button><button type="button">Quels sont vos horaires ?</button>' +
       '<button type="button">Livrez-vous partout ?</button></div><form class="chat-form"><label class="sr-only" for="chat-input">Votre message</label>' +
+      '<details class="chat-contact"><summary>Coordonnées (facultatif)</summary><input class="chat-contact-name" maxlength="120" placeholder="Nom">' +
+      '<input class="chat-contact-phone" maxlength="40" type="tel" placeholder="Téléphone"><input class="chat-contact-email" maxlength="160" type="email" placeholder="E-mail"></details>' +
       '<input id="chat-input" maxlength="500" placeholder="Écrire un message…" autocomplete="off"><button type="submit">Envoyer</button></form></section>');
 
     const launcher = document.querySelector(".chat-launcher");
@@ -15,6 +17,11 @@ BG.chatbot = {
     const log = panel.querySelector(".chat-log");
     const form = panel.querySelector(".chat-form");
     const input = document.getElementById("chat-input");
+    const contact = {
+      name: panel.querySelector(".chat-contact-name"),
+      phone: panel.querySelector(".chat-contact-phone"),
+      email: panel.querySelector(".chat-contact-email")
+    };
     this.history = readHistory();
     this.history.forEach((entry) => append(log, entry.role, entry.text));
     if (!this.history.length) this.push(log, "bot", "Bonjour, je suis BUROBOT. Je peux vous aider pour un devis, les horaires ou la livraison.");
@@ -29,7 +36,11 @@ BG.chatbot = {
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
-      this.ask(log, text);
+      this.ask(log, text, {
+        name: contact.name.value,
+        phone: contact.phone.value,
+        email: contact.email.value
+      });
     });
     this.nodes = { launcher: launcher, panel: panel, log: log, input: input };
   },
@@ -47,7 +58,7 @@ BG.chatbot = {
     this.nodes.launcher.setAttribute("aria-expanded", "false");
   },
 
-  ask: async function (log, text) {
+  ask: async function (log, text, contact) {
     this.push(log, "user", text);
     const reply = matchFaq(text);
     if (reply) {
@@ -56,7 +67,11 @@ BG.chatbot = {
     }
     this.push(log, "bot", "Je n'ai pas trouvé de réponse à votre demande.\nVotre message a été transmis à notre équipe.");
     try {
-      await BG.store.addMessage(text);
+      await BG.store.addMessage(Object.assign({}, contact, {
+        message: text,
+        subject: "Message BUROBOT",
+        source: "contact"
+      }));
     } catch (error) {
       console.error(error);
       this.push(log, "bot", "L'enregistrement du message a échoué. Réessayez dans un instant.");

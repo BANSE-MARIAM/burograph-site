@@ -60,6 +60,7 @@ window.BG = window.BG || {};
       refreshTotals();
     });
     document.addEventListener("bg:cart", draw);
+    document.addEventListener("bg:data", draw);
     draw();
   };
 

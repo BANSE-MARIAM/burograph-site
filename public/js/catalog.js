@@ -23,11 +23,9 @@ window.BG = window.BG || {};
   }
 
   function render() {
-    const query = BG.norm(state.q.trim());
     let list = BG.store.products().filter((product) => {
       const brand = BG.brandOf(product);
-      const blob = BG.norm(product.name + " " + product.ref + " " + product.description + " " + product.category + " " + brand);
-      if (query && !blob.includes(query)) return false;
+      if (!BG.matchesSearch(product, state.q)) return false;
       if (state.cat !== "tous" && product.category !== state.cat) return false;
       if (state.availability === "stock" && product.stock <= 0) return false;
       if (state.availability === "low" && (product.stock <= 0 || product.stock > BG.config.lowStock)) return false;
@@ -56,6 +54,27 @@ window.BG = window.BG || {};
     });
   }
 
+  function renderChips() {
+    const chips = document.getElementById("chips");
+    const categories = [["tous", "Tout"]].concat(BG.store.categories().map((category) => [category.id, category.name]));
+    chips.innerHTML = categories.map(([id, label]) => {
+      const url = new URL("catalogue.html", location.href);
+      if (id !== "tous") url.searchParams.set("cat", id);
+      if (state.q) url.searchParams.set("q", state.q);
+      return '<a class="chip" data-cat="' + BG.esc(id) + '" href="' + url.pathname.split("/").pop() + url.search + '">' + BG.esc(label) + "</a>";
+    }).join("");
+  }
+
+  function renderBrands() {
+    const select = document.getElementById("brand");
+    const selected = state.brand;
+    const brands = Array.from(new Set(BG.store.products().map(BG.brandOf).filter(Boolean))).sort((a, b) => a.localeCompare(b, "fr"));
+    select.innerHTML = '<option value="">Toutes les marques</option>' +
+      brands.map((brand) => '<option value="' + BG.esc(brand) + '">' + BG.esc(brand) + "</option>").join("");
+    if (brands.includes(selected)) select.value = selected;
+    else state.brand = "";
+  }
+
   BG.onCatalogSearch = function (value) {
     state.q = value;
     if (!state.ready) return;
@@ -66,14 +85,7 @@ window.BG = window.BG || {};
   BG.pages = BG.pages || {};
   BG.pages.catalog = function () {
     state.ready = true;
-    const chips = document.getElementById("chips");
-    const cats = [["tous", "Tout"], ["scolaire", "Scolaire"], ["bureautique", "Bureautique"], ["informatique", "Informatique"]];
-    chips.innerHTML = cats.map(([id, label]) => {
-      const url = new URL("catalogue.html", location.href);
-      if (id !== "tous") url.searchParams.set("cat", id);
-      if (state.q) url.searchParams.set("q", state.q);
-      return '<a class="chip" data-cat="' + id + '" href="' + url.pathname.split("/").pop() + url.search + '">' + label + "</a>";
-    }).join("");
+    renderChips();
     document.getElementById("sort").addEventListener("change", (event) => {
       state.sort = event.target.value;
       render();
@@ -82,9 +94,7 @@ window.BG = window.BG || {};
       state.availability = event.target.value;
       render();
     });
-    const brands = Array.from(new Set(BG.store.products().map(BG.brandOf).filter(Boolean))).sort((a, b) => a.localeCompare(b, "fr"));
-    document.getElementById("brand").innerHTML = '<option value="">Toutes les marques</option>' +
-      brands.map((brand) => '<option value="' + BG.esc(brand) + '">' + BG.esc(brand) + "</option>").join("");
+    renderBrands();
     document.getElementById("brand").addEventListener("change", (event) => {
       state.brand = event.target.value;
       render();
@@ -99,6 +109,13 @@ window.BG = window.BG || {};
     });
     render();
   };
+
+  document.addEventListener("bg:data", () => {
+    if (!state.ready) return;
+    renderChips();
+    renderBrands();
+    render();
+  });
 
   BG.start(() => BG.pages.catalog());
 })();

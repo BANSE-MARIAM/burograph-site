@@ -61,26 +61,7 @@
           </div>
           <a href="catalogue.html">Voir tout le catalogue</a>
         </div>
-        <div class="cats">
-          <a class="cat-card" href="catalogue.html?cat=scolaire">
-            <span aria-hidden="true" data-icon="book"></span>
-            <h3>Fournitures scolaires</h3>
-            <p>Cahiers, stylos, cartables, matériel pédagogique.</p>
-            <small data-count="scolaire">0 produits</small>
-          </a>
-          <a class="cat-card" href="catalogue.html?cat=bureautique">
-            <span aria-hidden="true" data-icon="desk"></span>
-            <h3>Fournitures bureautiques</h3>
-            <p>Papier, classement, organisation et équipements.</p>
-            <small data-count="bureautique">0 produits</small>
-          </a>
-          <a class="cat-card" href="catalogue.html?cat=informatique">
-            <span aria-hidden="true" data-icon="screen"></span>
-            <h3>Informatique</h3>
-            <p>Ordinateurs, imprimantes, accessoires et consommables.</p>
-            <small data-count="informatique">0 produits</small>
-          </a>
-        </div>
+        <div class="cats" id="home-categories" aria-live="polite"></div>
       </div>
     </section>
 
@@ -124,10 +105,5 @@
   <script src="js/ui.js"></script>
   <script src="js/chatbot.js"></script>
   <script src="js/home.js"></script>
-  <script>
-    document.querySelectorAll("[data-icon]").forEach(function (node) {
-      node.innerHTML = BG.icon(node.dataset.icon);
-    });
-  </script>
 </body>
 </html>

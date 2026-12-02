@@ -1,5 +1,6 @@
 window.BG = window.BG || {};
 
+// OUTILS TEXTE : échappement HTML et normalisation pour les recherches.
 BG.esc = function (value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;",
@@ -14,8 +15,23 @@ BG.norm = function (value) {
   return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 };
 
+BG.matchesSearch = function (product, query) {
+  const terms = BG.norm(query.trim()).split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const searchable = BG.norm([
+    product.name,
+    product.ref,
+    product.description,
+    product.category,
+    BG.categoryLabel(product.category),
+    BG.brandOf(product)
+  ].join(" "));
+  return terms.every((term) => searchable.includes(term));
+};
+
+// AFFICHAGE PRODUIT : prix, catégorie, marque et état du stock.
 BG.money = function (value) {
-  return new Intl.NumberFormat("fr-FR").format(Math.round(Number(value) || 0)) + " FCFA";
+  return new Intl.NumberFormat("fr-FR").format(Math.round(Number(value) || 0)) + " " + (BG.config.currency || "FCFA");
 };
 
 BG.formatDate = function (iso) {
@@ -31,7 +47,8 @@ BG.formatDateTime = function (iso) {
 };
 
 BG.categoryLabel = function (id) {
-  return { scolaire: "Scolaire", bureautique: "Bureautique", informatique: "Informatique" }[id] || id;
+  const category = BG.store && BG.store.categories ? BG.store.categories().find((item) => item.id === id) : null;
+  return category ? category.name : ({ scolaire: "Scolaire", bureautique: "Bureautique", informatique: "Informatique" }[id] || id);
 };
 
 BG.priceOf = function (product) {
@@ -59,12 +76,32 @@ BG.stockMeta = function (stock) {
   return { cls: "ok", label: "✅ En stock", canBuy: true };
 };
 
+// IMAGES PRODUITS : accepte les images intégrées, les URL HTTPS et les fichiers de public/assets.
 BG.safeSrc = function (src) {
   if (typeof src !== "string") return "";
   if (src.startsWith("data:image/") || src.startsWith("https://")) return src;
-  return "";
+  const localImage = /^assets\/([^/\\]+)$/.exec(src);
+  if (!localImage) return "";
+  let fileName;
+  try {
+    fileName = decodeURIComponent(localImage[1]);
+  } catch (error) {
+    return "";
+  }
+  if (!fileName || fileName === "." || fileName === ".." || /[\/\\\u0000-\u001f]/.test(fileName) ||
+      !/\.(jpe?g|png|webp|gif|avif)$/i.test(fileName)) return "";
+  return "assets/" + encodeURIComponent(fileName);
 };
 
+// Retourne toutes les photos valides d'un produit, avec la photo principale en premier.
+BG.productImages = function (product) {
+  const candidates = [product.imageUrl, product.image]
+    .concat(Array.isArray(product.imageUrls) ? product.imageUrls : [])
+    .concat(Array.isArray(product.images) ? product.images : []);
+  return Array.from(new Set(candidates.map(BG.safeSrc).filter(Boolean)));
+};
+
+// Icônes de remplacement utilisées quand un produit n'a pas de photo.
 BG.icon = function (name) {
   const paths = {
     search: '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.2-3.2"></path>',
@@ -77,13 +114,15 @@ BG.icon = function (name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || paths.box) + "</svg>";
 };
 
+// Produit visuel : affiche sa photo, ou une icône si aucune photo n'est définie.
 BG.visual = function (product) {
-  const src = BG.safeSrc(product.image);
+  const src = BG.productImages(product)[0];
   if (src) return '<img src="' + BG.esc(src) + '" alt="">';
   const icon = { scolaire: "book", bureautique: "desk", informatique: "screen" }[product.category] || "box";
   return '<span class="ph ph-' + BG.esc(product.category) + '">' + BG.icon(icon) + "</span>";
 };
 
+// Construit une carte produit complète pour les listes du catalogue.
 BG.card = function (product) {
   const stock = BG.stockMeta(product.stock);
   const price = BG.priceOf(product);
@@ -100,11 +139,13 @@ BG.card = function (product) {
     (stock.canBuy ? "" : " disabled") + ">Ajouter</button></div></article>";
 };
 
+// Code promotionnel conservé pendant la navigation.
 BG.promo = {
   get: function () { return localStorage.getItem("bg_promo") || ""; },
   set: function (value) { localStorage.setItem("bg_promo", value); }
 };
 
+// CALCULS COMMANDE : remises, livraison, TVA et total à payer.
 BG.computeTotals = function (lines, promoCode) {
   const subtotal = lines.reduce((sum, line) => sum + line.unit * line.qty, 0);
   const code = String(promoCode || "").trim().toUpperCase();
@@ -127,6 +168,7 @@ BG.computeTotals = function (lines, promoCode) {
   };
 };
 
+// Textes récapitulatifs affichés sous les montants du panier.
 BG.totalsHtml = function (totals) {
   return '<div class="totals"><div><span>Sous-total</span><strong>' + BG.money(totals.subtotal) + "</strong></div><div><span>Remise" +
     (totals.rate ? " (" + Math.round(totals.rate * 100) + " %)" : "") + "</span><strong>" + (totals.discount ? "−" + BG.money(totals.discount) : BG.money(0)) +
@@ -148,6 +190,7 @@ BG.shippingHint = function (totals) {
   return "Plus que " + BG.money(missing) + " pour la livraison offerte.";
 };
 
+// Transforme le contenu du panier en lignes produit valides et corrige les quantités obsolètes.
 BG.cartLines = function () {
   const next = [];
   const lines = [];
@@ -177,7 +220,7 @@ BG.cartLines = function () {
       unit: BG.priceOf(product),
       listPrice: product.price,
       stock: product.stock,
-      image: product.image || ""
+      image: product.imageUrl || product.image || ""
     });
   });
   if (changed) {
@@ -187,6 +230,7 @@ BG.cartLines = function () {
   return lines;
 };
 
+// Réduit une image choisie dans l'administration avant son envoi vers Cloudinary.
 BG.compressImage = function (file, maxWidth, quality) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type || file.type.indexOf("image/") !== 0) {
@@ -200,9 +244,23 @@ BG.compressImage = function (file, maxWidth, quality) {
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(image.width * scale));
       canvas.height = Math.max(1, Math.round(image.height * scale));
-      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", quality));
+      const context = canvas.getContext("2d");
+      if (!context) {
+        URL.revokeObjectURL(url);
+        reject(new Error("La compression de l’image n’est pas disponible dans ce navigateur."));
+        return;
+      }
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        URL.revokeObjectURL(url);
+        if (!blob) {
+          reject(new Error("La compression de l’image a échoué."));
+          return;
+        }
+        resolve(blob);
+      }, "image/jpeg", quality);
     };
     image.onerror = function () {
       URL.revokeObjectURL(url);
@@ -212,6 +270,7 @@ BG.compressImage = function (file, maxWidth, quality) {
   });
 };
 
+// Affiche une notification temporaire à l'écran.
 BG.toast = function (message) {
   let box = document.getElementById("toasts");
   if (!box) {
@@ -228,6 +287,7 @@ BG.toast = function (message) {
   setTimeout(() => item.remove(), 4200);
 };
 
+// Construit l'en-tête et le pied de page communs à toutes les pages.
 BG.mountShell = function () {
   const page = document.body.dataset.page || "";
   const params = new URLSearchParams(location.search);
@@ -236,9 +296,9 @@ BG.mountShell = function () {
   const current = file === "" ? "index.html" : file;
 
   document.getElementById("app-header").innerHTML =
-    '<div class="topbar"><div class="container topbar-inner"><span>' + BG.esc(BG.config.company.delivery) + "</span><span>" +
+    '<div class="topbar"><div class="container topbar-inner"><span data-company-setting="delivery">' + BG.esc(BG.config.company.delivery) + "</span><span data-company-setting=\"hours\">" +
     BG.esc(BG.config.company.hours) + "</span></div></div><header class=\"header\"><div class=\"container header-inner\">" +
-    '<a class="brand" href="index.html"><img src="assets/logo-mark.jpg" alt=""><span><strong>Buro<span>Graph</span></strong><small>' +
+    '<a class="brand" href="index.html"><img src="assets/logo-mark.jpg" alt=""><span><strong>Buro<span>Graph</span></strong><small data-company-setting="tagline">' +
     BG.esc(BG.config.company.tagline) + "</small></span></a>" +
     '<form class="search" role="search" action="catalogue.html" method="get"><label class="sr-only" for="q">Rechercher un produit</label>' +
     '<input id="q" name="q" type="search" placeholder="Rechercher un produit, une référence…" autocomplete="off" value="' + BG.esc(BG.searchQuery) + '">' +
@@ -250,9 +310,7 @@ BG.mountShell = function () {
     '>Admin</a></div><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button></div>' +
     '<nav class="menu" id="menu" aria-label="Catégories"><div class="container menu-inner">' +
     navLink("index.html", "Accueil", current === "index.html") +
-    navLink("catalogue.html?cat=scolaire", "Scolaire", params.get("cat") === "scolaire") +
-    navLink("catalogue.html?cat=bureautique", "Bureautique", params.get("cat") === "bureautique") +
-    navLink("catalogue.html?cat=informatique", "Informatique", params.get("cat") === "informatique") +
+    '<span id="header-categories">' + headerCategoryLinks(params.get("cat")) + "</span>" +
     navLink("catalogue.html", "Catalogue", current === "catalogue.html" && !params.get("cat")) +
     navLink("devis.html", "Demander un devis", current === "devis.html") +
     navLink("compte.html", "Mon compte", current === "compte.html") +
@@ -260,19 +318,48 @@ BG.mountShell = function () {
     "</div></nav></header>";
 
   document.getElementById("app-footer").innerHTML =
-    '<footer class="site-footer"><div class="container footer-grid"><div><h3>BUROGRAPH</h3><p>' + BG.esc(BG.config.company.tagline) +
-    "</p><p>" + BG.esc(BG.config.company.slogan) + '</p></div><div><h3>Boutique</h3><a href="catalogue.html?cat=scolaire">Scolaire</a>' +
-    '<a href="catalogue.html?cat=bureautique">Bureautique</a><a href="catalogue.html?cat=informatique">Informatique</a><a href="catalogue.html">Tout le catalogue</a></div>' +
-    '<div><h3>Contact</h3><p>' + BG.esc(BG.config.company.hours) + "</p><p>" + BG.esc(BG.config.company.delivery) + "</p>" +
-    contactLine() + "</div></div><div class=\"container legal\"><p>© " + new Date().getFullYear() +
+    '<footer class="site-footer"><div class="container footer-grid"><div><h3 data-company-setting="name">BUROGRAPH</h3><p data-company-setting="tagline">' + BG.esc(BG.config.company.tagline) +
+    "</p><p data-company-setting=\"slogan\">" + BG.esc(BG.config.company.slogan) + '</p></div><div><h3>Boutique</h3><div id="footer-categories">' +
+    footerCategoryLinks() + '</div><a href="catalogue.html">Tout le catalogue</a></div>' +
+    '<div><h3>Contact</h3><p data-company-setting="hours">' + BG.esc(BG.config.company.hours) + "</p><p data-company-setting=\"delivery\">" + BG.esc(BG.config.company.delivery) +
+    '</p><div id="footer-contact-info">' + contactLine() + "</div></div></div><div class=\"container legal\"><p>© " + new Date().getFullYear() +
     ' BUROGRAPH. Prix catalogue TTC. <span id="mode-note"></span></p></div></footer>';
 
   document.body.insertAdjacentHTML("beforeend", '<div id="toasts" class="toasts" aria-live="polite"></div>');
   if (window.BG.chatbot) BG.chatbot.mount();
+  document.addEventListener("bg:data", refreshShellSettings);
   bindShell(page);
   refreshCart();
 };
 
+function footerCategoryLinks() {
+  return BG.store.categories().map((category) => '<a href="catalogue.html?cat=' +
+    encodeURIComponent(category.id) + '">' + BG.esc(category.name) + "</a>").join("");
+}
+
+function headerCategoryLinks(selected) {
+  return BG.store.categories().map((category) =>
+    navLink("catalogue.html?cat=" + encodeURIComponent(category.id), category.name, selected === category.id)
+  ).join("");
+}
+
+function refreshShellSettings() {
+  document.querySelectorAll("[data-company-setting]").forEach((node) => {
+    const key = node.dataset.companySetting;
+    node.textContent = BG.config.company[key] || "";
+  });
+  const categories = document.getElementById("footer-categories");
+  if (categories) categories.innerHTML = footerCategoryLinks();
+  const headerCategories = document.getElementById("header-categories");
+  if (headerCategories) {
+    const active = new URLSearchParams(location.search).get("cat");
+    headerCategories.innerHTML = headerCategoryLinks(active);
+  }
+  const contact = document.getElementById("footer-contact-info");
+  if (contact) contact.innerHTML = contactLine();
+}
+
+// Petits utilitaires de navigation et de contact utilisés par l'en-tête.
 function navLink(href, label, active) {
   return '<a href="' + href + '"' + (active ? ' aria-current="page"' : "") + ">" + label + "</a>";
 }
@@ -281,16 +368,25 @@ function contactLine() {
   const company = BG.config.company;
   const bits = [];
   if (company.phone) bits.push('<a href="tel:' + BG.esc(company.phone.replace(/\s/g, "")) + '">' + BG.esc(company.phone) + "</a>");
+  if (company.whatsapp) bits.push('<a href="https://wa.me/' + BG.esc(company.whatsapp.replace(/\D/g, "")) + '">WhatsApp</a>');
   if (company.email) bits.push('<a href="mailto:' + BG.esc(company.email) + '">' + BG.esc(company.email) + "</a>");
   if (company.address) bits.push("<p>" + BG.esc(company.address) + "</p>");
+  Object.keys(company.socialNetworks || {}).forEach((name) => {
+    const url = company.socialNetworks[name];
+    if (typeof url === "string" && /^https:\/\//i.test(url)) {
+      bits.push('<a href="' + BG.esc(url) + '" target="_blank" rel="noopener noreferrer">' + BG.esc(name) + "</a>");
+    }
+  });
   return bits.join("");
 }
 
+// Met à jour le nombre d'articles affiché dans l'icône du panier.
 function refreshCart() {
   const count = BG.store.cart().reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
   document.querySelectorAll("[data-cart-count]").forEach((node) => { node.textContent = String(count); });
 }
 
+// Branche les événements communs : menu mobile, recherche, ajout au panier.
 function bindShell(page) {
   const toggle = document.querySelector(".nav-toggle");
   const form = document.querySelector(".search");
@@ -340,26 +436,26 @@ function bindShell(page) {
   });
 }
 
+// Affiche les suggestions de produits pendant la saisie dans la barre de recherche.
 function showSuggest(value, box) {
-  const query = BG.norm(value.trim());
-  if (query.length < 2 || !BG.store.cache.products.length) {
+  const query = value.trim();
+  if (BG.norm(query).length < 2 || !BG.store.cache.products.length) {
     box.hidden = true;
     return;
   }
-  const found = BG.store.products().filter((product) => BG.norm(product.name + " " + product.ref).includes(query)).slice(0, 6);
-  if (!found.length) {
-    box.hidden = true;
-    return;
-  }
+  const found = BG.store.products().filter((product) => BG.matchesSearch(product, query)).slice(0, 6);
+  const resultsUrl = "catalogue.html?q=" + encodeURIComponent(query);
   box.innerHTML = found.map((product) => '<a href="produit.html?id=' + encodeURIComponent(product.id) + '">' + BG.esc(product.name) +
-    "<small>Réf. " + BG.esc(product.ref) + " · " + BG.money(BG.priceOf(product)) + "</small></a>").join("");
+    "<small>Réf. " + BG.esc(product.ref) + " · " + BG.money(BG.priceOf(product)) + "</small></a>").join("") +
+    '<a class="suggest-all" href="' + resultsUrl + '">Voir tous les résultats pour « ' + BG.esc(query) + " »</a>";
   box.hidden = false;
 }
 
+// Lance la page après le chargement du stockage et affiche son mode de fonctionnement.
 BG.start = function (fn) {
   const run = function () {
-    try { BG.mountShell(); } catch (error) { console.error(error); }
     BG.store.init().then(() => {
+      try { BG.mountShell(); } catch (error) { console.error(error); }
       const note = document.getElementById("mode-note");
       if (note) {
         note.textContent = BG.store.mode === "firebase"

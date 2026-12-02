@@ -5,46 +5,130 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    match /products/{id} {
-      allow read: if true;
-      allow create, delete: if signedIn();
-      allow update: if signedIn() || (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'sales', 'views', 'stockHistory'])
-        && request.resource.data.stock is int
-        && request.resource.data.stock >= 0
-        && request.resource.data.stock <= resource.data.stock
-        && request.resource.data.sales is int
-        && request.resource.data.sales >= resource.data.sales
-      );
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
     }
 
-    match /orders/{id} {
-      allow create: if request.resource.data.items is list
+    function mayCreateInitialAdmin(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email == "mariambane78@gmail.com"
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(["role", "createdAt"])
+        && request.resource.data.keys().hasAll(["role", "createdAt"])
+        && request.resource.data.role == "admin"
+        && request.resource.data.createdAt is string;
+    }
+
+    function validItems() {
+      return request.resource.data.items is list
         && request.resource.data.items.size() > 0
-        && request.resource.data.items.size() < 100
-        && request.resource.data.number is string;
-      allow read, update, delete: if signedIn();
+        && request.resource.data.items.size() <= 100;
     }
 
-    match /quotes/{id} {
-      allow create: if request.resource.data.items is list
-        && request.resource.data.items.size() > 0
-        && request.resource.data.items.size() < 100
-        && request.resource.data.number is string;
-      allow read, update, delete: if signedIn();
+    match /products/{productId} {
+      allow read: if isAdmin() || resource.data.active == true;
+      allow create, update, delete: if isAdmin();
     }
 
-    match /messages/{id} {
-      allow create: if request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() < 2000
-        && request.resource.data.status == 'new';
-      allow read, update, delete: if signedIn();
-    }
-
-    match /meta/{id} {
+    match /categories/{categoryId} {
       allow read: if true;
-      allow write: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          "customer", "note", "items", "totals", "number", "createdAt", "status", "stockRestored"
+        ])
+        && request.resource.data.keys().hasAll([
+          "customer", "items", "totals", "number", "createdAt", "status", "stockRestored"
+        ])
+        && request.resource.data.customer is map
+        && request.resource.data.customer.keys().hasOnly(["name", "email", "phone", "address"])
+        && request.resource.data.customer.name is string
+        && request.resource.data.customer.name.size() > 0
+        && request.resource.data.customer.name.size() <= 120
+        && request.resource.data.customer.email is string
+        && request.resource.data.customer.email.size() <= 160
+        && request.resource.data.customer.phone is string
+        && request.resource.data.customer.phone.size() <= 40
+        && request.resource.data.customer.address is string
+        && request.resource.data.customer.address.size() <= 500
+        && (!request.resource.data.keys().hasAny(["note"]) ||
+          (request.resource.data.note is string && request.resource.data.note.size() <= 500))
+        && validItems()
+        && request.resource.data.totals is map
+        && request.resource.data.number == orderId
+        && request.resource.data.createdAt is string
+        && request.resource.data.status == "nouvelle"
+        && request.resource.data.stockRestored == false;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /quotes/{quoteId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          "customer", "items", "totals", "number", "createdAt", "status"
+        ])
+        && request.resource.data.keys().hasAll([
+          "customer", "items", "totals", "number", "createdAt", "status"
+        ])
+        && request.resource.data.customer is map
+        && request.resource.data.customer.keys().hasOnly([
+          "company", "contact", "phone", "email", "address", "rccm", "nif"
+        ])
+        && request.resource.data.customer.company is string
+        && request.resource.data.customer.company.size() > 0
+        && request.resource.data.customer.company.size() <= 120
+        && request.resource.data.customer.contact is string
+        && request.resource.data.customer.contact.size() > 0
+        && request.resource.data.customer.contact.size() <= 120
+        && request.resource.data.customer.phone is string
+        && request.resource.data.customer.phone.size() <= 40
+        && request.resource.data.customer.email is string
+        && request.resource.data.customer.email.size() <= 160
+        && request.resource.data.customer.address is string
+        && request.resource.data.customer.address.size() <= 500
+        && validItems()
+        && request.resource.data.totals is map
+        && request.resource.data.number == quoteId
+        && request.resource.data.createdAt is string
+        && request.resource.data.status == "en_attente";
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if settingId == "site" || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /messages/{messageId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          "name", "phone", "email", "subject", "message", "createdAt", "status", "source"
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 160
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() <= 160
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.createdAt is string
+        && request.resource.data.status == "new"
+        && request.resource.data.source is string
+        && request.resource.data.source.size() <= 40;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if mayCreateInitialAdmin(userId);
+      allow update, delete: if false;
     }
   }
 }

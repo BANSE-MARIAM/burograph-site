@@ -1,0 +1,7 @@
+name = "burograph-cloudinary"
+main = "src/index.mjs"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "buro-graph"
+CLOUDINARY_CLOUD_NAME = "REMPLACER_PAR_VOTRE_CLOUD_NAME"

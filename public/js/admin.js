@@ -1,228 +1,421 @@
-window.BG = window.BG || {};
-
+// Administration protégée par Firebase Authentication et le rôle Firestore « admin ».
 (function () {
   const root = document.getElementById("admin-root");
+  if (!root) return;
+
+  const tabs = [
+    ["products", "Produits"],
+    ["categories", "Catégories"],
+    ["orders", "Commandes"],
+    ["quotes", "Devis"],
+    ["messages", "Messages"],
+    ["settings", "Paramètres"]
+  ];
   let activeTab = "products";
   let currentUser = null;
+  let editingProductId = "";
+  let editingCategoryId = "";
+  let previewObjectUrls = [];
+  let removedImageUrls = new Set();
+  let savingProduct = false;
+  let loginMessage = "";
 
+  // Connexion : aucun panneau de gestion n'est rendu avant la vérification du rôle.
   function showLogin(message) {
-    root.innerHTML = '<section class="login-wrap"><p class="eyebrow">Accès réservé</p><h2>Connexion administrateur</h2>' +
-      '<p class="muted">Connectez-vous avec un compte administrateur Firebase Auth configuré pour cette boutique.</p>' +
-      '<form id="admin-login" class="form"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
+    root.innerHTML = '<section class="panel admin-login"><h1>Administration</h1>' +
+      (message ? '<p class="alert" role="alert">' + BG.esc(message) + "</p>" : "") +
+      '<form id="login-form" class="form-grid"><label>Email<input name="email" type="email" autocomplete="username" required></label>' +
       '<label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>' +
-      '<p id="login-error" class="stock out" role="alert">' + BG.esc(message || "") + '</p><button class="btn btn-navy" type="submit">Se connecter</button></form></section>';
+      '<button class="btn" type="submit">Se connecter</button></form></section>';
   }
 
-  function esc(value) { return BG.esc(value == null ? "" : value); }
-
-  function render() {
-    if (!currentUser) {
-      showLogin("");
-      return;
-    }
-    const products = BG.store.products();
-    const orders = BG.store.orders();
-    const quotes = BG.store.quotes();
-    const messages = BG.store.messages();
-    const low = products.filter((item) => Number(item.stock) <= BG.config.lowStock).length;
-    root.innerHTML = '<div class="admin-shell"><nav class="side" aria-label="Modules administration">' +
-      ["products", "orders", "quotes", "messages"].map((tab) => '<button type="button" data-tab="' + tab + '" class="' +
-        (activeTab === tab ? "is-active" : "") + '">' + ({ products: "Produits & stocks", orders: "Commandes", quotes: "Devis", messages: "Messages BUROBOT" }[tab]) + "</button>").join("") +
-      '<button type="button" data-logout>Déconnexion</button></nav><section class="stack"><div class="stats">' +
-      stat(products.length, "Produits") + stat(orders.length, "Commandes") + stat(quotes.length, "Devis") +
-      stat(messages.filter((item) => item.status === "new").length, "Messages à traiter") + stat(low, "Stocks faibles / ruptures") +
-      '</div><div class="panel"><p class="muted">Connecté : ' + esc(currentUser.email || "administrateur") + ' · ' +
-      (BG.store.mode === "firebase" ? "Données Firebase" : "Démonstration locale") + '</p></div>' +
-      '<div id="admin-content">' + contentFor(activeTab, products, orders, quotes, messages) + '</div></section></div>';
-  }
-
-  function stat(value, label) {
-    return '<div class="stat"><strong>' + esc(value) + '</strong><span>' + esc(label) + "</span></div>";
-  }
-
-  function contentFor(tab, products, orders, quotes, messages) {
-    if (tab === "orders") {
-      return '<section class="panel stack"><h2>Commandes</h2>' + (orders.length ? '<div class="table-wrap"><table class="data"><thead><tr><th>Référence</th><th>Client</th><th>Date</th><th>Total</th><th>Statut</th></tr></thead><tbody>' +
-        orders.map((order) => '<tr><td>' + esc(order.number) + '</td><td>' + esc(order.customer && order.customer.name) + '<br>' + esc(order.customer && order.customer.phone) +
-        '</td><td>' + BG.formatDate(order.createdAt) + '</td><td>' + BG.money(order.totals && order.totals.total) + '</td><td><select data-order-status="' + esc(order.number) + '">' +
-        orderOptions(order.status) + '</select> <button class="btn btn-small btn-ghost" data-save-order="' + esc(order.number) + '">Enregistrer</button></td></tr>').join("") +
-        '</tbody></table></div>' : '<p>Aucune commande enregistrée.</p>') + '</section>';
-    }
-    if (tab === "quotes") {
-      return '<section class="panel stack"><h2>Devis proforma</h2>' + (quotes.length ? '<div class="table-wrap"><table class="data"><thead><tr><th>Référence</th><th>Structure</th><th>Responsable</th><th>Date</th><th>Total</th><th>Document</th></tr></thead><tbody>' +
-        quotes.map((quote) => '<tr><td>' + esc(quote.number) + '</td><td>' + esc(quote.customer && quote.customer.company) + '</td><td>' +
-        esc(quote.customer && quote.customer.contact) + '</td><td>' + BG.formatDate(quote.createdAt) + '</td><td>' + BG.money(quote.totals && quote.totals.total) +
-        '</td><td><a href="devis.html?quote=' + encodeURIComponent(quote.number) + '">Afficher</a></td></tr>').join("") +
-        '</tbody></table></div>' : '<p>Aucun devis enregistré.</p>') + '</section>';
-    }
-    if (tab === "messages") {
-      return '<section class="panel stack"><h2>Messages transmis par BUROBOT</h2>' + (messages.length ? messages.map((message) =>
-        '<article class="note"><p>' + esc(message.text) + '</p><p class="muted">' + BG.formatDateTime(message.createdAt) + ' · ' + esc(message.status || "nouveau") + '</p>' +
-        (message.status === "new" ? '<button class="btn btn-small btn-ghost" data-message-read="' + esc(message.id) + '">Marquer comme traité</button>' : "") + '</article>').join("") :
-        '<p>Aucun message reçu.</p>') + '</section>';
-    }
-    return productContent(products);
+  // Formulaire produits : valeurs, catégorie et galerie Cloudinary du produit choisi.
+  function productImagesMarkup(product) {
+    if (!product) return '<p class="muted">Aucune image enregistrée.</p>';
+    return BG.productImages(product).map((url) =>
+      '<label class="image-choice"><img src="' + BG.esc(BG.safeSrc(url)) + '" alt="Image du produit">' +
+      '<span><input type="checkbox" data-remove-image value="' + BG.esc(url) +
+      (removedImageUrls.has(url) ? '" checked> Retirer</span></label>' : '"> Retirer</span></label>')
+    ).join("") || '<p class="muted">Aucune image enregistrée.</p>';
   }
 
   function productContent(products) {
-    return '<section class="panel stack"><h2>Ajouter / modifier un produit</h2><form id="product-form" class="admin-form">' +
-      '<input type="hidden" name="id"><label>Nom<input name="name" required maxlength="140"></label>' +
-      '<label>Référence<input name="ref" required maxlength="60"></label><label>Catégorie<select name="category"><option value="scolaire">Scolaire</option>' +
-      '<option value="bureautique">Bureautique</option><option value="informatique">Informatique</option></select></label>' +
-      '<label>Prix (FCFA)<input name="price" type="number" min="1" step="1" required></label><label>Prix promotionnel (facultatif)<input name="promoPrice" type="number" min="0" step="1"></label>' +
-      '<label>Stock<input name="stock" type="number" min="0" step="1" required></label><label>Marque<input name="brand" maxlength="80"></label>' +
-      '<label>Image<input name="image" type="file" accept="image/*"></label><label class="wide">Description<textarea name="description" maxlength="1200"></textarea></label>' +
-      '<label class="check"><input name="isNew" type="checkbox"> Nouveauté</label><div class="wide actions"><button class="btn btn-gold" type="submit">Enregistrer le produit</button>' +
-      '<button class="btn btn-ghost" type="reset">Vider le formulaire</button><span id="product-error" class="stock out" role="alert"></span></div></form>' +
-      '<h2>Catalogue et niveaux de stock</h2><div class="table-wrap"><table class="data"><thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th>Actions</th></tr></thead><tbody>' +
-      products.map((product) => '<tr><td>' + (BG.safeSrc(product.image) ? '<img class="thumb" src="' + esc(product.image) + '" alt="">' : "") +
-        esc(product.name) + '<br><span class="muted">' + esc(product.ref) + '</span></td><td>' + esc(BG.categoryLabel(product.category)) + '</td><td>' +
-        BG.money(BG.priceOf(product)) + '</td><td class="stock ' + BG.stockMeta(product.stock).cls + '">' + esc(BG.stockMeta(product.stock).label) + '</td><td>' +
-        '<button class="btn btn-small btn-ghost" data-edit-product="' + esc(product.id) + '">Modifier</button> ' +
-        '<button class="btn btn-small btn-ghost" data-delete-product="' + esc(product.id) + '">Supprimer</button></td></tr>').join("") +
-      '</tbody></table></div></section>';
+    const product = products.find((item) => item.id === editingProductId) || null;
+    const categories = BG.store.categories();
+    const categoryOptions = categories.map((category) =>
+      '<option value="' + BG.esc(category.id) + '"' +
+      (product && product.category === category.id ? " selected" : "") + ">" + BG.esc(category.name) + "</option>"
+    ).join("");
+    return '<section class="panel"><h2>' + (product ? "Modifier un produit" : "Ajouter un produit") + '</h2>' +
+      '<form id="product-form" class="form-grid">' +
+      '<input type="hidden" name="id" value="' + BG.esc(product ? product.id : "") + '">' +
+      '<label>Nom<input name="name" required value="' + BG.esc(product ? product.name : "") + '"></label>' +
+      '<label>Référence<input name="ref" value="' + BG.esc(product ? product.ref || "" : "") + '"></label>' +
+      '<label>Catégorie<select name="category" required>' + categoryOptions + "</select></label>" +
+      '<label>Prix (FCFA)<input name="price" type="number" min="0" step="1" required value="' + BG.esc(product ? product.price : "") + '"></label>' +
+      '<label>Prix promotionnel<input name="promoPrice" type="number" min="0" step="1" value="' +
+      BG.esc(product && product.promoPrice != null ? product.promoPrice : "") + '"></label>' +
+      '<label>Stock<input name="stock" type="number" min="0" step="1" value="' + BG.esc(product ? product.stock || 0 : 0) + '"></label>' +
+      '<label>Marque<input name="brand" value="' + BG.esc(product ? product.brand || "" : "") + '"></label>' +
+      '<label class="form-wide">Description<textarea name="description" rows="3">' + BG.esc(product ? product.description || "" : "") + "</textarea></label>" +
+      '<label class="form-wide">Images (sélection multiple)<input id="product-images" name="images" type="file" accept="image/*" multiple>' +
+      '<small>Les images sont compressées puis envoyées vers Cloudinary.</small></label>' +
+      '<div class="form-wide"><strong>Images actuelles — cochez celles à retirer</strong>' +
+      '<div id="image-preview" class="image-preview">' + productImagesMarkup(product) + "</div></div>" +
+      '<label class="check-row"><input name="active" type="checkbox"' + (!product || product.active !== false ? " checked" : "") + '> Produit visible sur le site</label>' +
+      '<label class="check-row"><input name="isNew" type="checkbox"' + (product && product.isNew ? " checked" : "") + '> Nouveau</label>' +
+      '<div class="form-wide form-actions"><button class="btn" type="submit">Enregistrer le produit</button>' +
+      '<button class="btn btn-secondary" type="button" data-reset-product>Annuler</button></div>' +
+      '<p class="form-wide" id="product-error" role="alert"></p></form></section>' +
+      '<section class="panel"><h2>Produits (' + products.length + ')</h2>' +
+      '<div class="table-wrap"><table><thead><tr><th>Image</th><th>Produit</th><th>Catégorie</th><th>Prix</th><th>État</th><th>Actions</th></tr></thead><tbody>' +
+      products.map((item) => {
+        const image = BG.productImages(item)[0];
+        return "<tr><td>" + (image ? '<img class="admin-thumb" src="' + BG.esc(BG.safeSrc(image)) + '" alt="">' : "—") +
+          "</td><td><strong>" + BG.esc(item.name) + "</strong><br><small>" + BG.esc(item.ref || "") + "</small></td><td>" +
+          BG.esc(BG.categoryLabel(item.category)) + "</td><td>" + BG.money(item.price) + "</td><td>" +
+          (item.active === false ? "Masqué" : "Actif") + '</td><td><button class="btn btn-small" data-edit-product="' + BG.esc(item.id) +
+          '">Modifier</button> <button class="btn btn-small btn-secondary" data-toggle-product="' + BG.esc(item.id) + '">' +
+          (item.active === false ? "Activer" : "Désactiver") + '</button> <button class="btn btn-small btn-danger" data-delete-product="' +
+          BG.esc(item.id) + '">Supprimer</button></td></tr>';
+      }).join("") + "</tbody></table></div></section>";
   }
 
-  function orderOptions(current) {
-    const options = [["nouvelle", "En attente"], ["confirmee", "Confirmée"], ["preparation", "En préparation"], ["expediee", "Expédiée"], ["livree", "Livrée"], ["annulee", "Annulée"]];
-    return options.map(([value, label]) => '<option value="' + value + '"' + (current === value ? " selected" : "") + ">" + label + "</option>").join("");
+  // Gestion des catégories et des réglages publics du site.
+  function categoryContent() {
+    const categories = BG.store.categories();
+    const editing = categories.find((category) => category.id === editingCategoryId) || null;
+    return '<section class="panel"><h2>' + (editing ? "Modifier une catégorie" : "Ajouter une catégorie") + '</h2>' +
+      '<form id="category-form" class="form-grid"><input type="hidden" name="id" value="' + BG.esc(editing ? editing.id : "") + '">' +
+      '<label>Nom<input name="name" required value="' + BG.esc(editing ? editing.name : "") + '"></label>' +
+      '<div class="form-actions"><button class="btn" type="submit">Enregistrer</button>' +
+      '<button class="btn btn-secondary" type="button" data-reset-category>Annuler</button></div></form></section>' +
+      '<section class="panel"><h2>Catégories</h2><div class="table-wrap"><table><thead><tr><th>Nom</th><th>Produits</th><th>Actions</th></tr></thead><tbody>' +
+      categories.map((category) => {
+        const count = BG.store.products().filter((product) => product.category === category.id).length;
+        return "<tr><td>" + BG.esc(category.name) + "</td><td>" + count + '</td><td><button class="btn btn-small" data-edit-category="' +
+          BG.esc(category.id) + '">Modifier</button> <button class="btn btn-small btn-danger" data-delete-category="' +
+          BG.esc(category.id) + '">Supprimer</button></td></tr>';
+      }).join("") + "</tbody></table></div></section>";
   }
 
-  async function onSubmit(event) {
-    if (event.target.id === "admin-login") {
-      event.preventDefault();
-      const form = event.target;
-      const button = form.querySelector('[type="submit"]');
-      button.disabled = true;
-      try {
-        await BG.store.login(form.elements.email.value, form.elements.password.value);
-        currentUser = BG.store.mode === "firebase" ? firebase.auth().currentUser : { email: form.elements.email.value };
-        await loadAdminData();
-        render();
-      } catch (error) {
-        document.getElementById("login-error").textContent = error.message || "Connexion impossible.";
-        button.disabled = false;
-      }
-      return;
-    }
-    if (event.target.id !== "product-form") return;
-    event.preventDefault();
-    const form = event.target;
-    const button = form.querySelector('[type="submit"]');
-    const error = document.getElementById("product-error");
-    button.disabled = true;
-    error.textContent = "";
+  function settingsContent() {
+    const settings = BG.store.settings();
+    const company = settings.company || {};
+    const social = settings.socialNetworks || {};
+    const field = (label, name, value, type) => '<label>' + label + '<input name="' + name + '" type="' + (type || "text") +
+      '" value="' + BG.esc(value || "") + '"></label>';
+    return '<section class="panel"><h2>Paramètres du site</h2><form id="settings-form" class="form-grid">' +
+      field("WhatsApp", "whatsapp", settings.whatsapp, "tel") +
+      field("Email de contact", "contactEmail", settings.contactEmail, "email") +
+      field("Adresse", "address", settings.address) +
+      field("Frais de livraison (FCFA)", "shippingFee", settings.shippingFee, "number") +
+      field("Seuil de livraison gratuite (FCFA)", "freeShippingFrom", settings.freeShippingFrom, "number") +
+      field("Devise", "currency", settings.currency) +
+      field("Nom de l'entreprise", "companyName", company.name) +
+      field("Slogan", "tagline", company.tagline) +
+      field("Description", "companySlogan", company.slogan) +
+      field("Téléphone de contact", "companyPhone", company.phone, "tel") +
+      field("Horaires", "hours", company.hours) +
+      field("Information de livraison", "delivery", company.delivery) +
+      field("Facebook (URL)", "facebook", social.facebook, "url") +
+      field("Instagram (URL)", "instagram", social.instagram, "url") +
+      field("LinkedIn (URL)", "linkedin", social.linkedin, "url") +
+      field("Site web (URL)", "website", social.website, "url") +
+      '<div class="form-wide"><button class="btn" type="submit">Enregistrer les paramètres</button></div></form></section>';
+  }
+
+  // Messages, commandes et devis visibles uniquement pour le compte administrateur.
+  function messagesContent() {
+    const messages = BG.store.messages();
+    return '<section class="panel"><h2>Messages de contact (' + messages.length + ')</h2>' +
+      (messages.length ? messages.map((message) => '<article class="message-card"><h3>' + BG.esc(message.subject || "Message") +
+        '</h3><p><strong>' + BG.esc(message.name || "Visiteur") + "</strong>" +
+        (message.phone ? " · " + BG.esc(message.phone) : "") +
+        (message.email ? " · " + BG.esc(message.email) : "") + '</p><p>' + BG.esc(message.message || "") +
+        '</p><small>' + BG.esc(message.status || "nouveau") + " · " +
+        (message.createdAt ? new Date(message.createdAt).toLocaleString("fr-FR") : "") +
+        '</small><p><button class="btn btn-small" data-message-read="' + BG.esc(message.id) + '">Marquer comme lu</button> ' +
+        '<button class="btn btn-small btn-danger" data-delete-message="' + BG.esc(message.id) + '">Supprimer</button></p></article>'
+      ).join("") : '<p class="empty">Aucun message pour le moment.</p>') + "</section>";
+  }
+
+  function rowsContent(title, rows, type) {
+    return '<section class="panel"><h2>' + title + " (" + rows.length + ')</h2><div class="table-wrap"><table><thead><tr>' +
+      "<th>Référence</th><th>Client</th><th>Date</th><th>Total</th><th>État</th><th>Action</th></tr></thead><tbody>" +
+      rows.map((row) => {
+        const customer = row.customer || {};
+        const customerName = customer.name || customer.company || customer.contact || "—";
+        const total = row.totals && row.totals.total != null ? row.totals.total : row.total || 0;
+        return "<tr><td>" + BG.esc(row.id || "") + "</td><td>" + BG.esc(customerName) +
+          "</td><td>" + BG.esc(row.createdAt ? new Date(row.createdAt).toLocaleDateString("fr-FR") : "—") + "</td><td>" +
+          BG.money(total) + "</td><td>" + BG.esc(row.status || "nouveau") + '</td><td><select data-status="' +
+          BG.esc(type) + ":" + BG.esc(row.id) + '">' +
+          ["nouvelle", "en_attente", "nouveau", "en cours", "confirmé", "terminé", "annulee", "annulée"].map((status) =>
+            '<option value="' + status + '"' + (row.status === status ? " selected" : "") + ">" + status + "</option>"
+          ).join("") + "</select></td></tr>";
+      }).join("") + "</tbody></table></div></section>";
+  }
+
+  // Rend l'onglet courant et les données de l'administration.
+  function render() {
+    if (!currentUser) return showLogin(loginMessage);
+    clearPreviewUrls();
+    const products = BG.store.products();
+    const content = activeTab === "products" ? productContent(products) :
+      activeTab === "categories" ? categoryContent() :
+      activeTab === "orders" ? rowsContent("Commandes", BG.store.orders(), "order") :
+      activeTab === "quotes" ? rowsContent("Devis", BG.store.quotes(), "quote") :
+      activeTab === "messages" ? messagesContent() : settingsContent();
+    root.innerHTML = '<div class="admin-head"><div><h1>Administration</h1><p>Connecté : ' +
+      BG.esc(currentUser.email || "") + '</p></div><button class="btn btn-secondary" data-logout>Déconnexion</button></div>' +
+      '<nav class="admin-tabs" aria-label="Gestion du site">' + tabs.map(([id, label]) =>
+        '<button class="' + (activeTab === id ? "active" : "") + '" data-tab="' + id + '">' + label + "</button>"
+      ).join("") + "</nav>" + content;
+  }
+
+  // Téléversement, prévisualisation et sauvegarde des fiches produit.
+  function clearPreviewUrls() {
+    previewObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    previewObjectUrls = [];
+  }
+
+  function refreshImagePreview(form) {
+    const preview = form.querySelector("#image-preview");
+    const product = BG.store.product(form.elements.id.value);
+    const retained = productImagesMarkup(product);
+    clearPreviewUrls();
+    const files = Array.from(form.querySelector("#product-images").files || []);
+    const newImages = files.map((file) => {
+      const url = URL.createObjectURL(file);
+      previewObjectUrls.push(url);
+      return '<div class="image-choice"><img src="' + url + '" alt="Prévisualisation de ' + BG.esc(file.name) +
+        '"><span>' + BG.esc(file.name) + "</span></div>";
+    });
+    preview.innerHTML = retained.concat(newImages).join("") || '<p class="muted">Aucune image enregistrée.</p>';
+  }
+
+  async function handleProductSubmit(form) {
+    const errorNode = form.querySelector("#product-error");
+    const submit = form.querySelector('button[type="submit"]');
+    savingProduct = true;
+    submit.disabled = true;
+    errorNode.textContent = "";
     try {
-      const id = form.elements.id.value || form.elements.ref.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      if (!id) throw new Error("La référence doit contenir au moins une lettre ou un chiffre.");
-      const price = Number(form.elements.price.value);
-      const promoPrice = Number(form.elements.promoPrice.value) || null;
-      const stock = Number(form.elements.stock.value);
-      if (!Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(stock) || stock < 0) throw new Error("Vérifiez le prix et la quantité en stock.");
-      if (promoPrice !== null && (!Number.isSafeInteger(promoPrice) || promoPrice <= 0 || promoPrice >= price)) throw new Error("Le prix promotionnel doit être inférieur au prix normal.");
-      const existing = BG.store.product(id);
-      let image = existing ? existing.image : "";
-      const file = form.elements.image.files[0];
-      if (file) image = await BG.compressImage(file, 1000, 0.82);
+      const values = new FormData(form);
+      const existing = values.get("id") ? BG.store.product(values.get("id")) : null;
+      const id = values.get("id") || String(values.get("ref") || values.get("name"))
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!id) throw new Error("Ajoute une référence ou un nom valide au produit.");
+      if (!existing && BG.store.product(id)) throw new Error("Cette référence existe déjà. Choisis une autre référence.");
+      const retained = existing ? BG.productImages(existing).filter((url) => !removedImageUrls.has(url)) : [];
+      const files = Array.from(form.querySelector("#product-images").files || []);
+      const uploaded = [];
+      for (const file of files) uploaded.push(await BG.store.uploadImage(file, id));
+      const imageUrls = retained.concat(uploaded);
       const product = {
         id: id,
-        name: form.elements.name.value.trim(),
-        ref: form.elements.ref.value.trim(),
-        category: form.elements.category.value,
-        price: price,
-        promoPrice: promoPrice,
-        stock: stock,
-        brand: form.elements.brand.value.trim(),
-        image: image,
-        description: form.elements.description.value.trim(),
-        isNew: form.elements.isNew.checked,
-        sales: existing ? Number(existing.sales) || 0 : 0,
-        views: existing ? Number(existing.views) || 0 : 0,
-        stockHistory: existing && Array.isArray(existing.stockHistory) ? existing.stockHistory : [{ t: new Date().toISOString(), stock: stock }]
+        name: String(values.get("name")).trim(),
+        ref: String(values.get("ref") || "").trim(),
+        description: String(values.get("description") || "").trim(),
+        category: String(values.get("category") || ""),
+        brand: String(values.get("brand") || "").trim(),
+        price: Number(values.get("price")),
+        promoPrice: values.get("promoPrice") === "" ? null : Number(values.get("promoPrice")),
+        stock: Number(values.get("stock") || 0),
+        active: values.get("active") === "on",
+        isNew: values.get("isNew") === "on",
+        imageUrl: imageUrls[0] || "",
+        imageUrls: imageUrls,
+        images: imageUrls,
+        createdAt: existing && existing.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
       };
-      if (file && BG.store.mode === "firebase" && BG.config.firebase.storageBucket) product.image = await BG.store.uploadImage(id, image);
       await BG.store.saveProduct(product);
+      editingProductId = "";
+      removedImageUrls = new Set();
+      clearPreviewUrls();
       BG.toast("Produit enregistré.");
       render();
-    } catch (err) {
-      error.textContent = err.message || "Impossible d’enregistrer le produit.";
-      button.disabled = false;
+    } catch (error) {
+      errorNode.textContent = error.message || "Impossible d'enregistrer le produit.";
+      submit.disabled = false;
+    } finally {
+      savingProduct = false;
     }
   }
 
-  function onClick(event) {
-    const tab = event.target.closest("[data-tab]");
-    if (tab) {
-      activeTab = tab.dataset.tab;
-      render();
-      return;
-    }
-    if (event.target.closest("[data-logout]")) {
-      BG.store.logout().then(() => { currentUser = null; render(); }).catch((error) => BG.toast(error.message));
-      return;
-    }
-    const edit = event.target.closest("[data-edit-product]");
-    if (edit) {
-      const product = BG.store.product(edit.dataset.editProduct);
-      if (!product) return;
-      const form = document.getElementById("product-form");
-      ["id", "name", "ref", "category", "price", "promoPrice", "stock", "brand", "description"].forEach((key) => {
-        if (form.elements[key]) form.elements[key].value = product[key] == null ? "" : product[key];
-      });
-      form.elements.isNew.checked = !!product.isNew;
-      form.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-    const remove = event.target.closest("[data-delete-product]");
-    if (remove) {
-      const product = BG.store.product(remove.dataset.deleteProduct);
-      if (product && window.confirm("Supprimer « " + product.name + " » ?")) {
-        BG.store.deleteProduct(product.id).then(() => BG.toast("Produit supprimé.")).catch((error) => BG.toast(error.message));
+  // Soumission des formulaires d'administration.
+  async function onSubmit(event) {
+    const form = event.target;
+    if (form.id === "login-form") {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        await BG.store.login(form.elements.email.value.trim(), form.elements.password.value);
+      } catch (error) {
+        button.disabled = false;
+        showLogin(error.message || "Connexion impossible.");
       }
       return;
     }
-    const saveOrder = event.target.closest("[data-save-order]");
-    if (saveOrder) {
-      const number = saveOrder.dataset.saveOrder;
-      const select = Array.from(root.querySelectorAll("[data-order-status]")).find((item) => item.dataset.orderStatus === number);
-      if (!select) return;
-      const update = select.value === "annulee"
-        ? BG.store.restoreStock(number)
-        : BG.store.updateOrder(number, { status: select.value });
-      update.then(() => BG.toast("Statut de commande mis à jour.")).catch((error) => BG.toast(error.message));
-      return;
-    }
-    const message = event.target.closest("[data-message-read]");
-    if (message) {
-      BG.store.updateMessage(message.dataset.messageRead, { status: "resolved" })
-        .then(() => BG.toast("Message marqué comme traité."))
-        .catch((error) => BG.toast(error.message));
+    if (!currentUser) return;
+    if (form.id === "product-form") {
+      event.preventDefault();
+      await handleProductSubmit(form);
+    } else if (form.id === "category-form") {
+      event.preventDefault();
+      try {
+        await BG.store.saveCategory({ id: form.elements.id.value, name: form.elements.name.value.trim() });
+        editingCategoryId = "";
+        BG.toast("Catégorie enregistrée.");
+        render();
+      } catch (error) {
+        BG.toast(error.message || "Impossible d'enregistrer la catégorie.");
+      }
+    } else if (form.id === "settings-form") {
+      event.preventDefault();
+      try {
+        const value = (name) => form.elements[name].value.trim();
+        await BG.store.saveSettings({
+          whatsapp: value("whatsapp"),
+          contactEmail: value("contactEmail"),
+          address: value("address"),
+          shippingFee: Number(value("shippingFee") || 0),
+          freeShippingFrom: Number(value("freeShippingFrom") || 0),
+          currency: value("currency") || "FCFA",
+          company: {
+            name: value("companyName"),
+            tagline: value("tagline"),
+            slogan: value("companySlogan"),
+            phone: value("companyPhone"),
+            hours: value("hours"),
+            delivery: value("delivery")
+          },
+          socialNetworks: {
+            facebook: value("facebook"),
+            instagram: value("instagram"),
+            linkedin: value("linkedin"),
+            website: value("website")
+          }
+        });
+        BG.toast("Paramètres enregistrés.");
+      } catch (error) {
+        BG.toast(error.message || "Impossible d'enregistrer les paramètres.");
+      }
     }
   }
 
-  async function loadAdminData() {
-    if (BG.store.mode !== "firebase") return;
-    await BG.store.seedIfEmpty();
-    await BG.store.listenAdmin();
+  // Actions des boutons et changements de statut.
+  async function onClick(event) {
+    const target = event.target.closest("button");
+    if (!target) return;
+    if (target.dataset.tab) {
+      activeTab = target.dataset.tab;
+      render();
+    } else if (target.hasAttribute("data-logout")) {
+      await BG.store.logout();
+    } else if (target.hasAttribute("data-reset-product")) {
+      editingProductId = "";
+      removedImageUrls = new Set();
+      clearPreviewUrls();
+      render();
+    } else if (target.hasAttribute("data-reset-category")) {
+      editingCategoryId = "";
+      render();
+    } else if (target.dataset.editProduct) {
+      editingProductId = target.dataset.editProduct;
+      removedImageUrls = new Set();
+      render();
+    } else if (target.dataset.toggleProduct) {
+      const product = BG.store.product(target.dataset.toggleProduct);
+      if (product) await BG.store.saveProduct(Object.assign({}, product, { active: product.active === false }));
+    } else if (target.dataset.deleteProduct) {
+      const product = BG.store.product(target.dataset.deleteProduct);
+      if (product && confirm("Supprimer « " + product.name + " » et ses images Cloudinary ?")) {
+        try {
+          await BG.store.deleteProduct(product.id);
+          BG.toast("Produit supprimé.");
+        } catch (error) {
+          BG.toast(error.message || "Impossible de supprimer le produit.");
+        }
+      }
+    } else if (target.dataset.editCategory) {
+      editingCategoryId = target.dataset.editCategory;
+      render();
+    } else if (target.dataset.deleteCategory) {
+      const category = BG.store.categories().find((item) => item.id === target.dataset.deleteCategory);
+      if (category && confirm("Supprimer la catégorie « " + category.name + " » ?")) {
+        try {
+          await BG.store.deleteCategory(category.id);
+          BG.toast("Catégorie supprimée.");
+        } catch (error) {
+          BG.toast(error.message || "Impossible de supprimer la catégorie.");
+        }
+      }
+    } else if (target.dataset.messageRead) {
+      await BG.store.updateMessage(target.dataset.messageRead, { status: "lu" });
+    } else if (target.dataset.deleteMessage) {
+      if (confirm("Supprimer ce message ?")) await BG.store.deleteMessage(target.dataset.deleteMessage);
+    }
+  }
+
+  async function onChange(event) {
+    const form = event.target.closest("#product-form");
+    if (form && event.target.id === "product-images") {
+      refreshImagePreview(form);
+      return;
+    }
+    if (form && event.target.matches("[data-remove-image]")) {
+      if (event.target.checked) removedImageUrls.add(event.target.value);
+      else removedImageUrls.delete(event.target.value);
+      refreshImagePreview(form);
+      return;
+    }
+    if (event.target.matches("[data-status]")) {
+      const [type, id] = event.target.dataset.status.split(":");
+      try {
+        await BG.store.updateStatus(type, id, event.target.value);
+      } catch (error) {
+        BG.toast(error.message || "Impossible de modifier l'état.");
+      }
+    }
+  }
+
+  // Vérifie chaque compte connecté auprès de son document users/{uid}.
+  async function handleAuth(user) {
+    if (!user) {
+      clearPreviewUrls();
+      currentUser = null;
+      showLogin(loginMessage);
+      return;
+    }
+    if (currentUser && currentUser.uid === user.uid) return;
+    try {
+      await BG.store.activateAdmin(user);
+      currentUser = user;
+      loginMessage = "";
+      await BG.store.seedIfEmpty();
+      await BG.store.listenAdmin();
+      render();
+    } catch (error) {
+      currentUser = null;
+      loginMessage = error.message || "Ce compte n'est pas autorisé à administrer le site.";
+      try {
+        await BG.store.logout();
+      } catch (signOutError) {
+        console.error("Échec de la déconnexion du compte non autorisé.", signOutError);
+      }
+      showLogin(loginMessage);
+    }
   }
 
   root.addEventListener("submit", onSubmit);
-  root.addEventListener("click", onClick);
-  document.addEventListener("bg:data", () => { if (currentUser) render(); });
-  BG.start(function () {
-    BG.store.watchAuth(async function (user) {
-      currentUser = user;
-      if (user) {
-        try {
-          await loadAdminData();
-          render();
-        } catch (error) {
-          currentUser = null;
-          showLogin(error.message || "Données administrateur indisponibles.");
-        }
-      } else {
-        render();
-      }
-    });
-  });
+  root.addEventListener("click", (event) => { onClick(event).catch((error) => BG.toast(error.message)); });
+  root.addEventListener("change", (event) => { onChange(event).catch((error) => BG.toast(error.message)); });
+  document.addEventListener("bg:data", () => { if (currentUser && !savingProduct) render(); });
+  clearPreviewUrls();
+  showLogin("");
+  BG.start(() => BG.store.watchAuth(handleAuth));
 })();

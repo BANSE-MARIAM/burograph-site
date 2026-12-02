@@ -2,8 +2,14 @@ window.BG = window.BG || {};
 
 (function () {
   const root = document.getElementById("quote-root");
+  let displayingQuote = false;
 
-  function drawForm() {
+  function drawForm(preserve) {
+    const previous = {};
+    const oldForm = root.querySelector("#quote-form");
+    if (preserve && oldForm) {
+      Array.from(oldForm.querySelectorAll("[name]")).forEach((field) => { previous[field.name] = field.value; });
+    }
     const lines = BG.cartLines();
     if (!lines.length) {
       root.innerHTML = '<div class="empty"><h2>Votre panier est vide</h2><p>Ajoutez des produits avant de créer un devis.</p><p><a class="btn btn-navy" href="catalogue.html">Voir le catalogue</a></p></div>';
@@ -15,12 +21,15 @@ window.BG = window.BG || {};
       '<label>Nom du responsable<input name="contact" required maxlength="120"></label><label>Téléphone<input name="phone" type="tel" required maxlength="40"></label>' +
       '<label>E-mail<input name="email" type="email" required maxlength="160"></label><label>Adresse<textarea name="address" required maxlength="500"></textarea></label>' +
       '<label>RCCM (facultatif)<input name="rccm" maxlength="80"></label><label>NIF (facultatif)<input name="nif" maxlength="80"></label>' +
-      '<label>Logo de la structure (facultatif)<input name="logo" type="file" accept="image/*"></label>' +
       '<p class="muted">Les informations sont utilisées pour établir votre facture proforma.</p><button class="btn btn-gold" type="submit">Générer le devis</button>' +
       '<p id="quote-error" class="stock out" role="alert"></p></form><aside class="summary"><h2>Votre sélection</h2>' +
       lines.map((line) => '<div><strong>' + BG.esc(line.name) + '</strong><span> × ' + line.qty + ' — ' + BG.money(line.unit * line.qty) + '</span></div>').join("") +
       BG.totalsHtml(totals) + '<a class="btn btn-ghost" href="panier.html">Modifier le panier</a></aside></div>';
-    root.querySelector("#quote-form").addEventListener("submit", createQuote);
+    const form = root.querySelector("#quote-form");
+    form.addEventListener("submit", createQuote);
+    Object.keys(previous).forEach((name) => {
+      if (form.elements[name]) form.elements[name].value = previous[name];
+    });
   }
 
   async function createQuote(event) {
@@ -32,9 +41,6 @@ window.BG = window.BG || {};
     errorNode.textContent = "";
     try {
       const data = new FormData(form);
-      let logo = "";
-      const file = form.elements.logo.files[0];
-      if (file) logo = await BG.compressImage(file, 500, 0.78);
       const items = BG.cartLines();
       if (!items.length) throw new Error("Votre panier est vide.");
       const totals = BG.computeTotals(items, BG.promo.get());
@@ -46,8 +52,7 @@ window.BG = window.BG || {};
           email: String(data.get("email")).trim(),
           address: String(data.get("address")).trim(),
           rccm: String(data.get("rccm") || "").trim(),
-          nif: String(data.get("nif") || "").trim(),
-          logo: logo
+          nif: String(data.get("nif") || "").trim()
         },
         items: items,
         totals: totals,
@@ -61,6 +66,7 @@ window.BG = window.BG || {};
   }
 
   function renderQuote(quote) {
+    displayingQuote = true;
     const customer = quote.customer;
     const totals = quote.totals;
     root.innerHTML = '<div class="actions no-print"><button type="button" class="btn btn-navy" id="quote-print">Imprimer / enregistrer en PDF</button>' +
@@ -86,6 +92,10 @@ window.BG = window.BG || {};
     document.getElementById("quote-email").href = "mailto:" + encodeURIComponent(customer.email) + "?subject=" + subject + "&body=" + body;
   }
 
+  document.addEventListener("bg:data", () => {
+    if (!displayingQuote) drawForm(true);
+  });
+
   BG.start(() => {
     if (new URLSearchParams(location.search).get("quote")) {
       const quote = BG.store.quotes().find((item) => item.number === new URLSearchParams(location.search).get("quote"));
@@ -94,6 +104,6 @@ window.BG = window.BG || {};
         return;
       }
     }
-    drawForm();
+    drawForm(false);
   });
 })();

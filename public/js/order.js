@@ -2,8 +2,14 @@ window.BG = window.BG || {};
 
 (function () {
   const root = document.getElementById("order-root");
+  let orderSubmitted = false;
 
-  function draw() {
+  function draw(preserve) {
+    const previous = {};
+    const oldForm = root.querySelector("#order-form");
+    if (preserve && oldForm) {
+      Array.from(oldForm.querySelectorAll("[name]")).forEach((field) => { previous[field.name] = field.value; });
+    }
     const lines = BG.cartLines();
     if (!lines.length) {
       root.innerHTML = '<div class="empty"><h2>Votre panier est vide</h2><p>Ajoutez des produits pour passer commande.</p><a class="btn btn-navy" href="catalogue.html">Voir le catalogue</a></div>';
@@ -21,7 +27,11 @@ window.BG = window.BG || {};
       '<aside class="summary"><h2>Récapitulatif</h2>' +
       lines.map((line) => '<div><strong>' + BG.esc(line.name) + '</strong><span> × ' + line.qty + ' — ' + BG.money(line.unit * line.qty) + '</span></div>').join("") +
       BG.totalsHtml(totals) + '<a class="btn btn-ghost" href="panier.html">Retour au panier</a></aside></div>';
-    root.querySelector("#order-form").addEventListener("submit", submitOrder);
+    const form = root.querySelector("#order-form");
+    form.addEventListener("submit", submitOrder);
+    Object.keys(previous).forEach((name) => {
+      if (form.elements[name]) form.elements[name].value = previous[name];
+    });
   }
 
   async function submitOrder(event) {
@@ -46,6 +56,7 @@ window.BG = window.BG || {};
         items: items,
         totals: totals
       });
+      orderSubmitted = true;
       localStorage.setItem("bg_last_order", order.number);
       root.innerHTML = '<section class="panel stack"><p class="eyebrow">Demande enregistrée</p><h2>Merci, votre commande ' +
         BG.esc(order.number) + ' a bien été transmise.</h2><p>Notre équipe vous contactera pour confirmer la disponibilité, la livraison et les modalités de règlement.</p>' +
@@ -57,5 +68,6 @@ window.BG = window.BG || {};
     }
   }
 
+  document.addEventListener("bg:data", () => { if (!orderSubmitted) draw(true); });
   BG.start(draw);
 })();

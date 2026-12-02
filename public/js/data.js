@@ -1,8 +1,12 @@
 window.BG = window.BG || {};
 
 (function () {
+  // CATALOGUE INITIAL : modifiez les informations d'un produit ici.
+  // Placez les photos dans public/assets. Utilisez image pour une photo, ou images pour une galerie :
+  // images: ["assets/photo-1.jpg", "assets/photo 2.jpg"].
   const raw = [
-    { id: "cahier-seyes-200", name: "Cahier Seyès 200 pages", ref: "SCO-CAH-200", category: "scolaire", price: 1000, promoPrice: 800, stock: 240, sales: 860, views: 2400, isNew: false, description: "Cahier grands carreaux, 200 pages, couverture cartonnée. Format adapté à l'école primaire et au collège. Vendu à l'unité, disponible en volume pour les établissements." },
+    { id: "cahier-etudiant-200", name: "Cahier étudiant 200 pages", ref: "SCO-CAH-200", category: "scolaire", price: 1800, promoPrice: 1500, stock: 240, sales: 860, views: 2400, isNew: false, image: "assets/A4%20200P.jpg", description: "Cahier grands carreaux, 200 pages, couverture cartonnée. Format A4 adapté à l'école primaire et au collège. Vendu à l'unité, disponible en volume pour les établissements." },
+    { id: "cahier-etudiant-288", name: "Cahier étudiant 288 pages", ref: "SCO-ETU-288", category: "scolaire", price: 2800, stock: 500, sales: 0, views: 0, isNew: true, image: "assets/etu%20300p.webp", description: "Cahier étudiant Privilège+ de 288 pages, couverture bleue." },
     { id: "stylo-bic-bleu-50", name: "Stylo BIC Cristal bleu — boîte de 50", ref: "SCO-BIC-50", category: "scolaire", price: 7500, stock: 80, sales: 540, views: 1200, isNew: false, description: "Boîte de 50 stylos bille bleu à pointe moyenne. Écriture régulière pour les classes, les secrétariats et les examens." },
     { id: "kit-geometrie", name: "Kit de géométrie 4 pièces", ref: "SCO-GEO-04", category: "scolaire", price: 2500, stock: 35, sales: 120, views: 400, isNew: true, description: "Règle 30 cm, équerre, rapporteur et compas dans une trousse souple. Pour le collège et le lycée." },
     { id: "ardoise-ecolier", name: "Ardoise d'écolier avec craies", ref: "SCO-ARD-01", category: "scolaire", price: 1800, stock: 4, sales: 90, views: 300, isNew: false, description: "Ardoise double face, cadre bois, livrée avec un lot de craies blanches. Usage scolaire quotidien." },
@@ -24,7 +28,10 @@ window.BG = window.BG || {};
     { id: "pack-clavier-souris", name: "Pack clavier et souris USB", ref: "INF-KS-01", category: "informatique", price: 9000, stock: 0, sales: 55, views: 290, isNew: false, description: "Ensemble clavier AZERTY et souris filaires USB. Remplacement simple pour les postes collectifs." }
   ];
 
+  // Prépare les produits utilisés par le catalogue et ajoute les valeurs par défaut.
+  // La propriété image est conservée pour afficher la photo définie plus haut.
   BG.seed = raw.map(function (product) {
+    const imageUrls = Array.isArray(product.images) ? product.images.slice() : (product.image ? [product.image] : []);
     return {
       id: product.id,
       name: product.name,
@@ -38,16 +45,27 @@ window.BG = window.BG || {};
       brand: /\bHP\b/i.test(product.name) ? "HP" : /\bCanon\b/i.test(product.name) ? "Canon" : /\bBIC\b/i.test(product.name) ? "BIC" : "",
       isNew: !!product.isNew,
       description: product.description,
-      image: "",
+      imageUrl: product.image || imageUrls[0] || "",
+      imageUrls: imageUrls,
+      active: true,
+      createdAt: "2026-11-01T08:00:00.000Z",
+      updatedAt: "2026-11-01T08:00:00.000Z",
       stockHistory: [{ t: "2026-11-01T08:00:00.000Z", stock: product.stock }]
     };
   });
 
-  const amount = new Intl.NumberFormat("fr-FR").format(BG.config.freeShippingFrom);
+  // Catégories initiales importées dans Firestore lors du premier accès administrateur.
+  BG.seedCategories = [
+    { id: "scolaire", name: "Scolaire" },
+    { id: "bureautique", name: "Bureautique" },
+    { id: "informatique", name: "Informatique" }
+  ];
+
+  // OFFRES DE LA PAGE D'ACCUEIL : modifiez le texte, le lien et le style de chaque promotion.
   BG.promos = [
-    { kicker: "Rentrée scolaire", title: "−20 % sur les cahiers Seyès", text: "Le cahier 200 pages passe à 800 FCFA pour équiper les classes.", href: "produit.html?id=cahier-seyes-200", tone: "gold" },
-    { kicker: "Informatique", title: "Promotion sur les imprimantes HP", text: "HP LaserJet à 185 000 FCFA au lieu de 210 000 FCFA.", href: "produit.html?id=imprimante-hp-laser", tone: "navy" },
-    { kicker: "Livraison", title: "Livraison offerte dès " + amount + " FCFA", text: "Pour les écoles, les bureaux et les entreprises, sur toute l'étendue du territoire.", href: "catalogue.html", tone: "navy" },
+    { kicker: "Rentrée scolaire", title: "Offre sur le cahier étudiant 200 pages", text: "Consultez le prix actuel dans le catalogue.", productId: "cahier-etudiant-200", href: "produit.html?id=cahier-etudiant-200", tone: "gold" },
+    { kicker: "Informatique", title: "Promotion sur les imprimantes HP", text: "Découvrez les prix disponibles dans notre catalogue.", productId: "imprimante-hp-laser", href: "produit.html?id=imprimante-hp-laser", tone: "navy" },
+    { kicker: "Livraison", title: "Livraison offerte", text: "Pour les écoles, les bureaux et les entreprises, sur toute l'étendue du territoire.", freeShipping: true, href: "catalogue.html", tone: "navy" },
     { kicker: "Saison", title: "Offres spéciales rentrée scolaire", text: "Cahiers, stylos, cartables et kits de géométrie disponibles en volume.", href: "catalogue.html?cat=scolaire", tone: "gold" }
   ];
 })();
