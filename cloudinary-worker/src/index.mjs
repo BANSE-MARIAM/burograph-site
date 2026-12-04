@@ -29,17 +29,41 @@ export default {
       }
 
       const body = await request.json();
+      if (body.action === "debug-cloudinary") {
+        return json({
+          cloudName: env.CLOUDINARY_CLOUD_NAME,
+          apiKeyLast4: env.CLOUDINARY_API_KEY.slice(-4),
+          secretLength: env.CLOUDINARY_API_SECRET.length
+        }, 200, headers);
+      }
+
       if (body.action === "sign-upload") {
         const productId = safeSegment(body.productId);
         if (!productId) return json({ error: "Identifiant de produit invalide." }, 400, headers);
         const timestamp = Math.floor(Date.now() / 1000);
         const publicId = "burograph/products/" + productId + "/" + crypto.randomUUID();
-        const signature = await cloudinarySignature({ public_id: publicId, timestamp }, env.CLOUDINARY_API_SECRET);
+        const parameters = { public_id: publicId, timestamp };
+        const signature = await cloudinarySignature(parameters, env.CLOUDINARY_API_SECRET);
         return json({
           apiKey: env.CLOUDINARY_API_KEY,
           timestamp,
           publicId,
           signature
+        }, 200, headers);
+      }
+
+      if (body.action === "test-signature") {
+        const productId = safeSegment(body.productId || "signature-test");
+        if (!productId) return json({ error: "Identifiant de produit invalide." }, 400, headers);
+        const timestamp = Math.floor(Date.now() / 1000);
+        const publicId = "burograph/products/" + productId + "/" + crypto.randomUUID();
+        const parameters = { public_id: publicId, timestamp };
+        const signature = await cloudinarySignature(parameters, env.CLOUDINARY_API_SECRET);
+        return json({
+          stringToSign: cloudinaryStringToSign(parameters),
+          signature,
+          publicId,
+          timestamp
         }, 200, headers);
       }
 
@@ -132,12 +156,16 @@ async function isAdmin(token, uid, projectId) {
   return document.fields && document.fields.role && document.fields.role.stringValue === "admin";
 }
 
-// Cloudinary attend une signature SHA-1 des paramètres triés suivis du secret API.
+// Cloudinary signe les paramètres triés suivis du secret API avec SHA-1.
 async function cloudinarySignature(parameters, secret) {
   if (!secret) throw new Error("La clé secrète Cloudinary n’est pas configurée.");
-  const text = Object.keys(parameters).sort().map((key) => key + "=" + parameters[key]).join("&") + secret;
+  const text = cloudinaryStringToSign(parameters) + secret;
   const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function cloudinaryStringToSign(parameters) {
+  return Object.keys(parameters).sort().map((key) => key + "=" + parameters[key]).join("&");
 }
 
 function publicIdFromUrl(value, cloudName) {
