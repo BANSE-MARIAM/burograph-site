@@ -19,7 +19,8 @@ window.BG = window.BG || {};
     const thumbnails = images.length > 1 ? '<div class="product-thumbnails" aria-label="Photos du produit">' +
       images.map((src, index) => '<button class="product-thumbnail' + (index === 0 ? ' is-active' : '') +
         '" type="button" data-gallery-image="' + index + '" aria-label="Afficher la photo ' + (index + 1) +
-        '" aria-pressed="' + (index === 0 ? "true" : "false") + '"><img src="' + BG.esc(src) + '" alt=""></button>').join("") +
+        '" aria-pressed="' + (index === 0 ? "true" : "false") + '"><img src="' + BG.esc(src) +
+        '" alt="" loading="lazy" decoding="async" onerror="BG.imageFallback(this, \'' + BG.esc(product.category || "") + '\')"></button>').join("") +
       "</div>" : "";
     root.innerHTML = '<article class="product"><div class="product-media"><div class="product-visual" id="product-main-visual">' + BG.visual(product) +
       '</div>' + thumbnails + '</div><div><p class="eyebrow">' +

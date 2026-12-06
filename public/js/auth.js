@@ -2,6 +2,8 @@ window.BG = window.BG || {};
 
 BG.auth = {
   user: null,
+  userRole: "",
+  navigationRequest: 0,
   ready: null,
   unsubscribe: null,
 
@@ -20,7 +22,7 @@ BG.auth = {
       this.ready = new Promise((resolve) => {
         this.unsubscribe = firebase.auth().onAuthStateChanged((user) => {
           this.user = user;
-          this.updateNavigation();
+          this.updateNavigation(user);
           resolve(user);
         }, (error) => {
           console.error("Impossible de vérifier la session client.", error);
@@ -127,18 +129,31 @@ BG.auth = {
     });
   },
 
-  updateNavigation: function () {
+  updateNavigation: async function (user) {
     const authLinks = document.getElementById("header-auth-links");
     const menuLinks = document.getElementById("menu-auth-links");
     if (!authLinks || !menuLinks) return;
-    const user = this.user;
+    user = user || this.user;
+    const request = ++this.navigationRequest;
+    this.userRole = "";
+    if (user && BG.store.mode === "firebase") {
+      try {
+        const profile = await firebase.firestore().collection("users").doc(user.uid).get();
+        if (request !== this.navigationRequest) return;
+        if (profile.exists && profile.data().role === "admin") this.userRole = "admin";
+      } catch (error) {
+        console.error("Impossible de vérifier le rôle pour afficher la navigation.", error);
+      }
+    }
+    if (request !== this.navigationRequest) return;
     if (user && user.emailVerified) {
-      authLinks.innerHTML = '<a href="account.html">Mon compte</a><button type="button" class="nav-auth-button" data-auth-logout>Déconnexion</button>';
-      menuLinks.innerHTML = '<a href="account.html">Mon compte</a><a href="account.html#orders">Mes commandes</a>' +
-        '<a href="account.html#quotes">Mes devis</a><button type="button" class="nav-auth-button" data-auth-logout>Déconnexion</button>';
+      authLinks.innerHTML = '<a href="account.html" aria-label="Ouvrir mon compte BUROGRAPH">Compte</a>';
+      menuLinks.innerHTML = '<a href="account.html#orders">Mes commandes</a><a href="account.html#quotes">Mes devis</a>' +
+        '<button type="button" class="nav-auth-button" data-auth-logout>Déconnexion</button>' +
+        (this.userRole === "admin" ? '<a href="admin.html">Administration</a>' : "");
     } else {
-      authLinks.innerHTML = '<a href="login.html">Connexion</a><a href="register.html">Inscription</a>';
-      menuLinks.innerHTML = '<a href="login.html">Connexion</a><a href="register.html">Inscription</a>';
+      authLinks.innerHTML = '<a href="login.html" aria-label="Se connecter ou créer un compte">Compte</a>';
+      menuLinks.innerHTML = this.userRole === "admin" ? '<a href="admin.html">Administration</a>' : "";
     }
   },
 

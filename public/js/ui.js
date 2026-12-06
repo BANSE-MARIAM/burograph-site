@@ -51,6 +51,16 @@ BG.categoryLabel = function (id) {
   return category ? category.name : ({ scolaire: "Scolaire", bureautique: "Bureautique", informatique: "Informatique" }[id] || id);
 };
 
+BG.orderedCategories = function () {
+  const priority = ["scolaire", "bureautique", "informatique"];
+  return BG.store.categories().slice().sort((a, b) => {
+    const first = priority.indexOf(a.id);
+    const second = priority.indexOf(b.id);
+    return (first === -1 ? priority.length : first) - (second === -1 ? priority.length : second) ||
+      a.name.localeCompare(b.name, "fr");
+  });
+};
+
 BG.priceOf = function (product) {
   if (typeof product.promoPrice === "number" && product.promoPrice > 0 && product.promoPrice < product.price) {
     return product.promoPrice;
@@ -117,7 +127,33 @@ BG.productImages = function (product) {
   return Array.from(new Set(candidates.map(BG.safeSrc).filter(Boolean)));
 };
 
-// Icônes de remplacement utilisées quand un produit n'a pas de photo.
+BG.productCategoryLabel = function (product) {
+  const category = product && product.category;
+  return ({ scolaire: "Scolaire", bureautique: "Bureautique", informatique: "Informatique" }[category] || "BUROGRAPH");
+};
+
+BG.imageFallback = function (image, category) {
+  const template = document.createElement("template");
+  template.innerHTML = BG.productPlaceholder({ category: category });
+  image.replaceWith(template.content.firstElementChild);
+};
+
+BG.productImage = function (product, className) {
+  const src = BG.productImages(product)[0];
+  if (!src) return BG.productPlaceholder(product);
+  return '<img class="' + (className || "product-image") + '" src="' + BG.esc(src) + '" alt="' +
+    BG.esc(product.name || "") + '" loading="lazy" decoding="async" onerror="BG.imageFallback(this, \'' +
+    BG.esc(product.category || "") + '\')">';
+};
+
+BG.productPlaceholder = function (product) {
+  const label = BG.productCategoryLabel(product);
+  return '<span class="product-placeholder" role="img" aria-label="' + BG.esc(label) + ' — image bientôt disponible">' +
+    '<img class="placeholder-art" src="assets/placeholder-burograph.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" ' +
+    'onerror="this.onerror=null;this.src=\'assets/placeholder-burograph.svg\'"><span class="placeholder-category">' +
+    BG.esc(label) + "</span></span>";
+};
+
 BG.icon = function (name) {
   const paths = {
     search: '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.2-3.2"></path>',
@@ -132,10 +168,7 @@ BG.icon = function (name) {
 
 // Produit visuel : affiche sa photo, ou une icône si aucune photo n'est définie.
 BG.visual = function (product) {
-  const src = BG.productImages(product)[0];
-  if (src) return '<img src="' + BG.esc(src) + '" alt="">';
-  const icon = { scolaire: "book", bureautique: "desk", informatique: "screen" }[product.category] || "box";
-  return '<span class="ph ph-' + BG.esc(product.category) + '">' + BG.icon(icon) + "</span>";
+  return BG.productImage(product);
 };
 
 // Construit une carte produit complète pour les listes du catalogue.
@@ -145,14 +178,13 @@ BG.card = function (product) {
   const promo = price < product.price;
   const href = "produit.html?id=" + encodeURIComponent(product.id);
   const cut = promo ? Math.round((1 - price / product.price) * 100) : 0;
-  return '<article class="card"><a class="card-visual" href="' + href + '">' + BG.visual(product) +
-    (promo ? '<span class="badge-promo">−' + cut + ' %</span>' : "") + "</a><div class=\"card-body\"><p class=\"eyebrow\">" +
-    BG.esc(BG.categoryLabel(product.category)) + (product.isNew ? " · Nouveau" : "") + '</p><h3><a href="' + href + '">' +
-    BG.esc(product.name) + '</a></h3><p class="ref">Réf. ' + BG.esc(product.ref) + (BG.brandOf(product) ? " · " + BG.esc(BG.brandOf(product)) : "") + '</p><p class="price">' +
-    (promo ? "<s>" + BG.money(product.price) + "</s>" : "") + "<strong>" + BG.money(price) + '</strong></p><p class="stock ' +
-    stock.cls + '">' + BG.esc(stock.label) + '</p><button type="button" class="btn btn-small ' +
-    (stock.canBuy ? "btn-navy" : "btn-ghost") + '" data-add="' + BG.esc(product.id) + '"' +
-    (stock.canBuy ? "" : " disabled") + ">Ajouter</button></div></article>";
+  return '<article class="card"><a class="card-visual" href="' + href + '"><span class="product-image-container">' + BG.visual(product) + '</span>' +
+    (promo ? '<span class="badge-promo">−' + cut + ' %</span>' : "") + (product.isNew ? '<span class="badge-new">Nouveau</span>' : "") +
+    "</a><div class=\"card-body\"><p class=\"eyebrow\">" + BG.esc(BG.categoryLabel(product.category)) + '</p><h3><a href="' + href + '">' +
+    BG.esc(product.name) + '</a></h3><p class="ref">Réf. ' + BG.esc(product.ref) + (BG.brandOf(product) ? " · " + BG.esc(BG.brandOf(product)) : "") +
+    '</p><p class="price">' + (promo ? "<s>" + BG.money(product.price) + "</s>" : "") + "<strong>" + BG.money(price) +
+    '</strong></p><p class="stock ' + stock.cls + '">' + BG.esc(stock.label) + '</p><button type="button" class="btn btn-primary btn-small" data-add="' +
+    BG.esc(product.id) + '"' + (stock.canBuy ? "" : " disabled") + ">Ajouter au panier</button></div></article>";
 };
 
 // Code promotionnel conservé pendant la navigation.
@@ -314,31 +346,32 @@ BG.mountShell = function () {
   document.getElementById("app-header").innerHTML =
     '<div class="topbar"><div class="container topbar-inner"><span data-company-setting="delivery">' + BG.esc(BG.config.company.delivery) + "</span><span data-company-setting=\"hours\">" +
     BG.esc(BG.config.company.hours) + "</span></div></div><header class=\"header\"><div class=\"container header-inner\">" +
-    '<a class="brand" href="index.html"><img src="assets/logo-mark.jpg" alt=""><span><strong>Buro<span>Graph</span></strong><small data-company-setting="tagline">' +
+    '<a class="brand" href="index.html" aria-label="BUROGRAPH, accueil"><img src="assets/logo-mark.jpg" alt=""><span><strong>Buro<span>Graph</span></strong><small data-company-setting="tagline">' +
     BG.esc(BG.config.company.tagline) + "</small></span></a>" +
     '<form class="search" role="search" action="catalogue.html" method="get"><label class="sr-only" for="q">Rechercher un produit</label>' +
     '<input id="q" name="q" type="search" placeholder="Rechercher un produit, une référence…" autocomplete="off" value="' + BG.esc(BG.searchQuery) + '">' +
     '<button type="submit">' + BG.icon("search") + "<span>Rechercher</span></button><div class=\"suggest\" hidden></div></form>" +
-    '<div class="header-actions"><span id="header-auth-links"></span>' +
-    '<a class="cart-link" href="panier.html"' + (current === "panier.html" ? ' aria-current="page"' : "") + ">" + BG.icon("cart") +
-    ' Panier <span class="badge" data-cart-count>0</span></a><a href="admin.html"' + (current === "admin.html" ? ' aria-current="page"' : "") +
-    '>Admin</a></div><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button></div>' +
-    '<nav class="menu" id="menu" aria-label="Catégories"><div class="container menu-inner">' +
+    '<div class="header-actions"><span id="header-auth-links"></span><a class="cart-link" href="panier.html"' +
+    (current === "panier.html" ? ' aria-current="page"' : "") + ">" + BG.icon("cart") +
+    ' Panier <span class="badge" data-cart-count>0</span></a><span id="header-admin-link"></span></div>' +
+    '<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu" aria-label="Ouvrir le menu de navigation"><span></span><span></span><span></span></button></div>' +
+    '<nav class="menu" id="menu" aria-label="Navigation principale"><div class="container menu-inner">' +
     navLink("index.html", "Accueil", current === "index.html") +
-    '<span id="header-categories">' + headerCategoryLinks(params.get("cat")) + "</span>" +
     navLink("catalogue.html", "Catalogue", current === "catalogue.html" && !params.get("cat")) +
+    '<span id="header-categories">' + headerCategoryLinks(params.get("cat")) + "</span>" +
     navLink("devis.html", "Demander un devis", current === "devis.html") +
     '<span id="menu-auth-links"></span>' +
-    navLink("admin.html", "Administration", current === "admin.html") +
     "</div></nav></header>";
 
   document.getElementById("app-footer").innerHTML =
-    '<footer class="site-footer"><div class="container footer-grid"><div><h3 data-company-setting="name">BUROGRAPH</h3><p data-company-setting="tagline">' + BG.esc(BG.config.company.tagline) +
-    "</p><p data-company-setting=\"slogan\">" + BG.esc(BG.config.company.slogan) + '</p></div><div><h3>Boutique</h3><div id="footer-categories">' +
-    footerCategoryLinks() + '</div><a href="catalogue.html">Tout le catalogue</a></div>' +
-    '<div><h3>Contact</h3><p data-company-setting="hours">' + BG.esc(BG.config.company.hours) + "</p><p data-company-setting=\"delivery\">" + BG.esc(BG.config.company.delivery) +
+    '<footer class="site-footer"><div class="container footer-grid"><div class="footer-about"><a class="footer-brand" href="index.html">BURO<span>GRAPH</span></a>' +
+    '<p data-company-setting="tagline">' + BG.esc(BG.config.company.tagline) + '</p><p data-company-setting="slogan">' + BG.esc(BG.config.company.slogan) +
+    '</p><div class="footer-social" aria-label="Réseaux sociaux" id="footer-social-links"></div></div>' +
+    '<div><h3>Nos univers</h3><div id="footer-categories">' + footerCategoryLinks() + '</div><a href="catalogue.html">Tout le catalogue</a></div>' +
+    '<div><h3>À votre service</h3><a href="devis.html">Demander un devis</a><a href="compte.html">Mon compte</a><p data-company-setting="hours">' +
+    BG.esc(BG.config.company.hours) + '</p><p data-company-setting="delivery">' + BG.esc(BG.config.company.delivery) +
     '</p><div id="footer-contact-info">' + contactLine() + "</div></div></div><div class=\"container legal\"><p>© " + new Date().getFullYear() +
-    ' BUROGRAPH. Prix catalogue TTC. <span id="mode-note"></span></p></div></footer>';
+    ' BUROGRAPH. Tous droits réservés. <span id="mode-note"></span></p></div></footer>';
 
   document.body.insertAdjacentHTML("beforeend", '<div id="toasts" class="toasts" aria-live="polite"></div>');
   document.body.insertAdjacentHTML("beforeend",
@@ -353,18 +386,19 @@ BG.mountShell = function () {
     if (event.target === authDialog || event.target.closest("[data-auth-close]")) authDialog.close();
   });
   if (window.BG.chatbot) BG.chatbot.mount();
+  refreshShellSettings();
   document.addEventListener("bg:data", refreshShellSettings);
   bindShell(page);
   refreshCart();
 };
 
 function footerCategoryLinks() {
-  return BG.store.categories().map((category) => '<a href="catalogue.html?cat=' +
+  return BG.orderedCategories().map((category) => '<a href="catalogue.html?cat=' +
     encodeURIComponent(category.id) + '">' + BG.esc(category.name) + "</a>").join("");
 }
 
 function headerCategoryLinks(selected) {
-  return BG.store.categories().map((category) =>
+  return BG.orderedCategories().map((category) =>
     navLink("catalogue.html?cat=" + encodeURIComponent(category.id), category.name, selected === category.id)
   ).join("");
 }
@@ -383,6 +417,13 @@ function refreshShellSettings() {
   }
   const contact = document.getElementById("footer-contact-info");
   if (contact) contact.innerHTML = contactLine();
+  const socials = document.getElementById("footer-social-links");
+  if (socials) socials.innerHTML = Object.keys(BG.config.company.socialNetworks || {}).map((name) => {
+    const url = BG.config.company.socialNetworks[name];
+    return typeof url === "string" && /^https:\/\//i.test(url)
+      ? '<a href="' + BG.esc(url) + '" target="_blank" rel="noopener noreferrer">' + BG.esc(name) + '</a>'
+      : "";
+  }).join("");
 }
 
 // Petits utilitaires de navigation et de contact utilisés par l'en-tête.
@@ -397,12 +438,6 @@ function contactLine() {
   if (company.whatsapp) bits.push('<a href="https://wa.me/' + BG.esc(company.whatsapp.replace(/\D/g, "")) + '">WhatsApp</a>');
   if (company.email) bits.push('<a href="mailto:' + BG.esc(company.email) + '">' + BG.esc(company.email) + "</a>");
   if (company.address) bits.push("<p>" + BG.esc(company.address) + "</p>");
-  Object.keys(company.socialNetworks || {}).forEach((name) => {
-    const url = company.socialNetworks[name];
-    if (typeof url === "string" && /^https:\/\//i.test(url)) {
-      bits.push('<a href="' + BG.esc(url) + '" target="_blank" rel="noopener noreferrer">' + BG.esc(name) + "</a>");
-    }
-  });
   return bits.join("");
 }
 
