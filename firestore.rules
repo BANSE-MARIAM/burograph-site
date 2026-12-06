@@ -28,6 +28,62 @@ service cloud.firestore {
         && request.resource.data.items.size() <= 100;
     }
 
+    function verifiedCustomer() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function ownsNewCustomerRecord() {
+      return verifiedCustomer()
+        && request.resource.data.userId == request.auth.uid;
+    }
+
+    function mayCreateCustomerProfile(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          "uid", "firstName", "lastName", "phone", "email", "role",
+          "emailVerified", "createdAt", "lastLogin"
+        ])
+        && request.resource.data.keys().hasAll([
+          "uid", "firstName", "lastName", "phone", "email", "role",
+          "emailVerified", "createdAt", "lastLogin"
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.firstName is string
+        && request.resource.data.firstName.size() > 0
+        && request.resource.data.firstName.size() <= 80
+        && request.resource.data.lastName is string
+        && request.resource.data.lastName.size() > 0
+        && request.resource.data.lastName.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == "customer"
+        && request.resource.data.emailVerified == request.auth.token.email_verified
+        && request.resource.data.createdAt is string
+        && request.resource.data.lastLogin is string;
+    }
+
+    function mayUpdateCustomerProfile(userId) {
+      return verifiedCustomer()
+        && request.auth.uid == userId
+        && resource.data.role == "customer"
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == request.auth.token.email_verified
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "firstName", "lastName", "phone", "email", "emailVerified", "lastLogin"
+        ])
+        && request.resource.data.firstName is string
+        && request.resource.data.firstName.size() > 0
+        && request.resource.data.firstName.size() <= 80
+        && request.resource.data.lastName is string
+        && request.resource.data.lastName.size() > 0
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40;
+    }
+
     match /products/{productId} {
       allow read: if isAdmin() || resource.data.active == true;
       allow create, update, delete: if isAdmin();
@@ -39,11 +95,12 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow create: if request.resource.data.keys().hasOnly([
-          "customer", "note", "items", "totals", "number", "createdAt", "status", "stockRestored"
+      allow create: if ownsNewCustomerRecord()
+        && request.resource.data.keys().hasOnly([
+          "customer", "note", "items", "totals", "number", "createdAt", "status", "stockRestored", "userId"
         ])
         && request.resource.data.keys().hasAll([
-          "customer", "items", "totals", "number", "createdAt", "status", "stockRestored"
+          "customer", "items", "totals", "number", "createdAt", "status", "stockRestored", "userId"
         ])
         && request.resource.data.customer is map
         && request.resource.data.customer.keys().hasOnly(["name", "email", "phone", "address"])
@@ -52,6 +109,7 @@ service cloud.firestore {
         && request.resource.data.customer.name.size() <= 120
         && request.resource.data.customer.email is string
         && request.resource.data.customer.email.size() <= 160
+        && request.resource.data.customer.email == request.auth.token.email
         && request.resource.data.customer.phone is string
         && request.resource.data.customer.phone.size() <= 40
         && request.resource.data.customer.address is string
@@ -64,15 +122,17 @@ service cloud.firestore {
         && request.resource.data.createdAt is string
         && request.resource.data.status == "nouvelle"
         && request.resource.data.stockRestored == false;
-      allow read, update, delete: if isAdmin();
+      allow read: if isAdmin() || (verifiedCustomer() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
     }
 
     match /quotes/{quoteId} {
-      allow create: if request.resource.data.keys().hasOnly([
-          "customer", "items", "totals", "number", "createdAt", "status"
+      allow create: if ownsNewCustomerRecord()
+        && request.resource.data.keys().hasOnly([
+          "customer", "items", "totals", "number", "createdAt", "status", "userId"
         ])
         && request.resource.data.keys().hasAll([
-          "customer", "items", "totals", "number", "createdAt", "status"
+          "customer", "items", "totals", "number", "createdAt", "status", "userId"
         ])
         && request.resource.data.customer is map
         && request.resource.data.customer.keys().hasOnly([
@@ -88,6 +148,7 @@ service cloud.firestore {
         && request.resource.data.customer.phone.size() <= 40
         && request.resource.data.customer.email is string
         && request.resource.data.customer.email.size() <= 160
+        && request.resource.data.customer.email == request.auth.token.email
         && request.resource.data.customer.address is string
         && request.resource.data.customer.address.size() <= 500
         && validItems()
@@ -95,7 +156,8 @@ service cloud.firestore {
         && request.resource.data.number == quoteId
         && request.resource.data.createdAt is string
         && request.resource.data.status == "en_attente";
-      allow read, update, delete: if isAdmin();
+      allow read: if isAdmin() || (verifiedCustomer() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
     }
 
     match /settings/{settingId} {
@@ -127,8 +189,9 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
-      allow create: if mayCreateInitialAdmin(userId);
-      allow update, delete: if false;
+      allow create: if mayCreateInitialAdmin(userId) || mayCreateCustomerProfile(userId);
+      allow update: if isAdmin() || mayUpdateCustomerProfile(userId);
+      allow delete: if isAdmin();
     }
   }
 }

@@ -27,6 +27,7 @@ BG.store = {
       try {
         await loadFirebase();
         firebase.initializeApp(BG.config.firebase);
+        await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
         initAnalytics();
         this.mode = "firebase";
         await Promise.all([this.listenProducts(false), this.listenCategories(), this.listenSettings()]);
@@ -391,14 +392,18 @@ BG.store = {
   },
 
   saveProduct: async function (product) {
+    if (!product || typeof product !== "object") throw new Error("Les données du produit sont invalides.");
     const id = product.id;
+    if (typeof id !== "string" || !id.trim()) throw new Error("Le produit doit avoir un identifiant valide.");
     const existing = this.product(id);
     if (existing && productImageUrls(existing).some((url) =>
       isCloudinaryUrl(url) && !productImageUrls(product).includes(url)) && !BG.config.cloudinary.workerUrl) {
       throw new Error("Configure la Cloudflare Worker avant de remplacer ou retirer une image Cloudinary.");
     }
     const copy = serializeProduct(product, existing);
+    console.info("[image-flow] serializeProduct result", copy);
     if (this.mode === "firebase") {
+      console.info("[image-flow] Firestore set(copy)", copy);
       await firebase.firestore().collection("products").doc(id).set(copy);
       if (existing) {
         const failures = await deleteRemovedCloudinaryImages(productImageUrls(existing), productImageUrls(product));
@@ -441,45 +446,27 @@ BG.store = {
   },
 
   createQuote: async function (quote) {
+    const user = await requireVerifiedCustomer();
     quote.number = await this.nextNumber("PF");
     quote.createdAt = new Date().toISOString();
+    quote.userId = user.uid;
+    quote.customer.email = user.email;
     if (this.mode === "firebase") {
       await firebase.firestore().collection("quotes").doc(quote.number).set(quote);
       return quote;
     }
-    quote.id = quote.number;
-    this.cache.quotes.unshift(quote);
-    this.persist("bg_quotes", this.cache.quotes);
-    return quote;
+    throw new Error("Les devis nécessitent une connexion Firebase.");
   },
 
-  // Enregistre une commande publique sans autoriser l'acheteur à modifier le stock Firestore.
+  // Enregistre une commande du client connecté sans autoriser la modification du stock public.
   placeOrder: async function (draft) {
+    await requireVerifiedCustomer();
     if (this.mode === "firebase") return this.placeOrderCloud(draft);
-    draft.items.forEach((line) => {
-      const product = this.product(line.id);
-      if (!product || product.stock < line.qty) throw new Error(line.name + " : stock insuffisant.");
-    });
-    const now = new Date().toISOString();
-    draft.items.forEach((line) => {
-      const product = this.product(line.id);
-      product.stock -= line.qty;
-      product.sales = (product.sales || 0) + line.qty;
-      product.stockHistory = (product.stockHistory || []).concat([{ t: now, stock: product.stock }]).slice(-12);
-    });
-    draft.number = await this.nextNumber("CMD");
-    draft.createdAt = now;
-    draft.status = "nouvelle";
-    draft.stockRestored = false;
-    draft.id = draft.number;
-    this.persist("bg_products", this.cache.products);
-    this.cache.orders.unshift(draft);
-    this.persist("bg_orders", this.cache.orders);
-    this.saveCart([]);
-    return draft;
+    throw new Error("Les commandes nécessitent une connexion Firebase.");
   },
 
   placeOrderCloud: async function (draft) {
+    const user = await requireVerifiedCustomer();
     const db = firebase.firestore();
     const number = await this.nextNumber("CMD");
     for (const line of draft.items) {
@@ -490,9 +477,53 @@ BG.store = {
     draft.createdAt = new Date().toISOString();
     draft.status = "nouvelle";
     draft.stockRestored = false;
+    draft.userId = user.uid;
+    draft.customer.email = user.email;
     await db.collection("orders").doc(number).set(draft);
     this.saveCart([]);
     return draft;
+  },
+
+  getCustomerProfile: async function (uid) {
+    const user = await requireVerifiedCustomer();
+    if (user.uid !== uid) throw new Error("Accès au profil refusé.");
+    const doc = await firebase.firestore().collection("users").doc(uid).get();
+    if (!doc.exists) throw new Error("Profil client introuvable. Déconnecte-toi puis reconnecte-toi.");
+    return Object.assign({ uid: uid }, doc.data());
+  },
+
+  updateCustomerProfile: async function (uid, profile) {
+    const user = await requireVerifiedCustomer();
+    if (user.uid !== uid) throw new Error("Modification du profil refusée.");
+    await firebase.firestore().collection("users").doc(uid).update({
+      firstName: String(profile.firstName || "").trim().slice(0, 80),
+      lastName: String(profile.lastName || "").trim().slice(0, 80),
+      phone: String(profile.phone || "").trim().slice(0, 40),
+      email: user.email,
+      emailVerified: true,
+      lastLogin: new Date().toISOString()
+    });
+  },
+
+  getCustomerRecords: async function (uid) {
+    const user = await requireVerifiedCustomer();
+    if (user.uid !== uid) throw new Error("Accès à cet historique refusé.");
+    const db = firebase.firestore();
+    const [orders, quotes] = await Promise.all([
+      db.collection("orders").where("userId", "==", uid).get(),
+      db.collection("quotes").where("userId", "==", uid).get()
+    ]);
+    return {
+      orders: orders.docs.map((doc) => Object.assign({ id: doc.id }, doc.data())).sort(byDate),
+      quotes: quotes.docs.map((doc) => Object.assign({ id: doc.id }, doc.data())).sort(byDate)
+    };
+  },
+
+  getCustomerQuote: async function (number) {
+    const user = await requireVerifiedCustomer();
+    const doc = await firebase.firestore().collection("quotes").doc(number).get();
+    if (!doc.exists || doc.data().userId !== user.uid) throw new Error("Ce devis est introuvable dans votre compte.");
+    return Object.assign({ id: doc.id }, doc.data());
   },
 
   // Actions de suivi des commandes : changement de statut et restauration du stock.
@@ -605,11 +636,29 @@ BG.store = {
     form.append("timestamp", String(signatureData.timestamp));
     form.append("public_id", signatureData.publicId);
     form.append("signature", signatureData.signature);
-    const uploadResponse = await fetch("https://api.cloudinary.com/v1_1/" +
-      encodeURIComponent(BG.config.cloudinary.cloudName) + "/image/upload", { method: "POST", body: form });
-    const uploaded = await readJsonResponse(uploadResponse, "L’envoi de l’image à Cloudinary a échoué.");
-    if (!uploaded.secure_url) throw new Error("Cloudinary n’a pas retourné d’URL publique sécurisée.");
-    return uploaded.secure_url;
+    const uploadUrl = "https://api.cloudinary.com/v1_1/" +
+      encodeURIComponent(BG.config.cloudinary.cloudName) + "/image/upload";
+    let uploadResponse = await fetch(uploadUrl, { method: "POST", body: form });
+    let uploaded;
+    try {
+      uploaded = await readJsonResponse(uploadResponse, "L’envoi de l’image à Cloudinary a échoué.");
+    } catch (error) {
+      const fallbackSignature = signatureData.signatureFallback;
+      if (uploadResponse.status !== 401 || !/invalid signature/i.test(error.message) ||
+          !fallbackSignature || fallbackSignature.algorithm !== "sha1" ||
+          typeof fallbackSignature.signature !== "string") {
+        throw error;
+      }
+      form.set("signature", fallbackSignature.signature);
+      uploadResponse = await fetch(uploadUrl, { method: "POST", body: form });
+      uploaded = await readJsonResponse(uploadResponse, "L’envoi de l’image à Cloudinary a échoué.");
+    }
+    const secureUrl = uploaded && uploaded.secure_url;
+    const expectedPrefix = "https://res.cloudinary.com/" + BG.config.cloudinary.cloudName + "/";
+    if (typeof secureUrl !== "string" || !secureUrl.startsWith(expectedPrefix)) {
+      throw new Error("Cloudinary n’a pas retourné de secure_url valide pour le cloud configuré.");
+    }
+    return secureUrl;
   },
 
   deleteCloudinaryImage: async function (imageUrl) {
@@ -736,10 +785,7 @@ function readObject(key, fallback) {
 // Convertit les anciens produits et le nouveau schéma Firestore en un modèle commun.
 function normalizeProduct(doc) {
   const data = doc.data();
-  const imageCandidates = [data.imageUrl, data.image]
-    .concat(Array.isArray(data.imageUrls) ? data.imageUrls : [])
-    .concat(Array.isArray(data.images) ? data.images : []);
-  const normalizedImages = Array.from(new Set(imageCandidates.filter(isPersistableImageUrl)));
+  const normalizedImages = productImageUrls(data);
   const imageUrl = normalizedImages[0] || "";
   return Object.assign({}, data, {
     id: doc.id,
@@ -773,10 +819,14 @@ async function migrateLegacyProducts(documents) {
 
 // N'enregistre que des URL d'images, jamais les fichiers ni les chaînes base64.
 function serializeProduct(product, existing) {
-  const urls = productImageUrls(product);
-  if (urls.length !== (Array.isArray(product.imageUrls) ? product.imageUrls.length : (product.imageUrl || product.image ? 1 : 0))) {
+  if (!product || typeof product !== "object") throw new Error("Les données du produit sont invalides.");
+  const imageCandidates = [product.imageUrl, product.image, product.imageUrls, product.images]
+    .reduce((values, field) => values.concat(BG.productImageValues(field)), [])
+    .filter(Boolean);
+  if (imageCandidates.some((url) => !isPersistableImageUrl(url))) {
     throw new Error("Les images du produit doivent être des URL Cloudinary ou des chemins d’images du site.");
   }
+  const urls = productImageUrls(product);
   const now = new Date().toISOString();
   const data = Object.assign({}, product, {
     imageUrl: urls[0] || "",
@@ -792,10 +842,8 @@ function serializeProduct(product, existing) {
 }
 
 function productImageUrls(product) {
-  const candidates = [product.imageUrl || product.image].concat(
-    Array.isArray(product.imageUrls) ? product.imageUrls : (Array.isArray(product.images) ? product.images : [])
-  );
-  return Array.from(new Set(candidates.filter(isPersistableImageUrl)));
+  if (!product || typeof product !== "object") return [];
+  return BG.productImages(product).filter(isPersistableImageUrl);
 }
 
 function isPersistableImageUrl(url) {
@@ -856,8 +904,21 @@ async function readJsonResponse(response, fallback) {
   } catch (error) {
     throw new Error(fallback + " Réponse serveur illisible.");
   }
-  if (!response.ok) throw new Error(result.error || fallback + " (HTTP " + response.status + ").");
+  if (!response.ok) {
+    const detail = responseErrorMessage(result);
+    throw new Error((detail || fallback) + " (HTTP " + response.status + ").");
+  }
   return result;
+}
+
+function responseErrorMessage(result) {
+  const error = result && result.error;
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object") {
+    if (typeof error.message === "string" && error.message.trim()) return error.message;
+    return JSON.stringify(error);
+  }
+  return result && typeof result.message === "string" ? result.message : "";
 }
 
 function defaultSiteSettings() {
@@ -906,6 +967,21 @@ function remapLocalReferences(renamedIds) {
 
 function byDate(a, b) {
   return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+}
+
+async function requireVerifiedCustomer() {
+  if (BG.store.mode !== "firebase" || !window.firebase || !firebase.auth) {
+    throw new Error("Connecte-toi avec une adresse email vérifiée pour continuer.");
+  }
+  const user = firebase.auth().currentUser;
+  if (!user) throw new Error("Connecte-toi pour continuer.");
+  await user.reload();
+  const current = firebase.auth().currentUser;
+  if (!current || !current.emailVerified) {
+    throw new Error("Veuillez vérifier votre adresse email avant de continuer.");
+  }
+  await current.getIdToken(true);
+  return current;
 }
 
 // Vérifie si les clés minimales de Firebase sont présentes dans config.js.

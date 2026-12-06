@@ -97,12 +97,13 @@ window.BG = window.BG || {};
   });
 
   BG.start(() => {
-    if (new URLSearchParams(location.search).get("quote")) {
-      const quote = BG.store.quotes().find((item) => item.number === new URLSearchParams(location.search).get("quote"));
-      if (quote) {
-        renderQuote(quote);
-        return;
-      }
+    const quoteNumber = new URLSearchParams(location.search).get("quote");
+    if (quoteNumber) {
+      BG.store.getCustomerQuote(quoteNumber).then(renderQuote).catch((error) => {
+        root.innerHTML = '<section class="panel stack"><p class="stock out" role="alert">' +
+          BG.esc(error.message || "Impossible de charger ce devis.") + '</p><a class="btn btn-navy" href="account.html">Retour à mon compte</a></section>';
+      });
+      return;
     }
     drawForm(false);
   });

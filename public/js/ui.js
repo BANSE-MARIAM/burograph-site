@@ -93,11 +93,27 @@ BG.safeSrc = function (src) {
   return "assets/" + encodeURIComponent(fileName);
 };
 
+// Extrait des URL depuis les tableaux et les anciens objets image Firestore.
+BG.productImageValues = function (value) {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) {
+    return value.reduce((values, item) => values.concat(BG.productImageValues(item)), []);
+  }
+  if (!value || typeof value !== "object") return [];
+  const directValues = ["secure_url", "url", "src", "downloadUrl", "downloadURL"]
+    .map((key) => value[key])
+    .filter((item) => typeof item === "string");
+  if (directValues.length) return directValues;
+  return Object.keys(value).reduce((values, key) => values.concat(BG.productImageValues(value[key])), []);
+};
+
 // Retourne toutes les photos valides d'un produit, avec la photo principale en premier.
 BG.productImages = function (product) {
-  const candidates = [product.imageUrl, product.image]
-    .concat(Array.isArray(product.imageUrls) ? product.imageUrls : [])
-    .concat(Array.isArray(product.images) ? product.images : []);
+  if (!product || typeof product !== "object") return [];
+  const candidates = BG.productImageValues(product.imageUrl)
+    .concat(BG.productImageValues(product.image))
+    .concat(BG.productImageValues(product.imageUrls))
+    .concat(BG.productImageValues(product.images));
   return Array.from(new Set(candidates.map(BG.safeSrc).filter(Boolean)));
 };
 
@@ -303,8 +319,7 @@ BG.mountShell = function () {
     '<form class="search" role="search" action="catalogue.html" method="get"><label class="sr-only" for="q">Rechercher un produit</label>' +
     '<input id="q" name="q" type="search" placeholder="Rechercher un produit, une référence…" autocomplete="off" value="' + BG.esc(BG.searchQuery) + '">' +
     '<button type="submit">' + BG.icon("search") + "<span>Rechercher</span></button><div class=\"suggest\" hidden></div></form>" +
-    '<div class="header-actions"><a href="compte.html"' + (current === "compte.html" ? ' aria-current="page"' : "") + '>Compte</a>' +
-    '<a href="devis.html"' + (current === "devis.html" ? ' aria-current="page"' : "") + '>Devis</a>' +
+    '<div class="header-actions"><span id="header-auth-links"></span>' +
     '<a class="cart-link" href="panier.html"' + (current === "panier.html" ? ' aria-current="page"' : "") + ">" + BG.icon("cart") +
     ' Panier <span class="badge" data-cart-count>0</span></a><a href="admin.html"' + (current === "admin.html" ? ' aria-current="page"' : "") +
     '>Admin</a></div><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button></div>' +
@@ -313,7 +328,7 @@ BG.mountShell = function () {
     '<span id="header-categories">' + headerCategoryLinks(params.get("cat")) + "</span>" +
     navLink("catalogue.html", "Catalogue", current === "catalogue.html" && !params.get("cat")) +
     navLink("devis.html", "Demander un devis", current === "devis.html") +
-    navLink("compte.html", "Mon compte", current === "compte.html") +
+    '<span id="menu-auth-links"></span>' +
     navLink("admin.html", "Administration", current === "admin.html") +
     "</div></nav></header>";
 
@@ -326,6 +341,17 @@ BG.mountShell = function () {
     ' BUROGRAPH. Prix catalogue TTC. <span id="mode-note"></span></p></div></footer>';
 
   document.body.insertAdjacentHTML("beforeend", '<div id="toasts" class="toasts" aria-live="polite"></div>');
+  document.body.insertAdjacentHTML("beforeend",
+    '<dialog id="auth-required-modal" aria-labelledby="auth-required-title"><div class="stack">' +
+    '<h2 id="auth-required-title">Connectez-vous pour continuer</h2>' +
+    '<p>Créez un compte gratuitement afin de :</p><ul><li>suivre vos commandes</li><li>recevoir vos devis</li><li>consulter votre historique</li></ul>' +
+    '<div class="actions"><a class="btn btn-navy" data-auth-login href="login.html">Se connecter</a>' +
+    '<a class="btn btn-gold" data-auth-register href="register.html">Créer un compte</a>' +
+    '<button class="btn btn-ghost" type="button" data-auth-close>Fermer</button></div></div></dialog>');
+  const authDialog = document.getElementById("auth-required-modal");
+  authDialog.addEventListener("click", (event) => {
+    if (event.target === authDialog || event.target.closest("[data-auth-close]")) authDialog.close();
+  });
   if (window.BG.chatbot) BG.chatbot.mount();
   document.addEventListener("bg:data", refreshShellSettings);
   bindShell(page);
@@ -464,7 +490,7 @@ BG.start = function (fn) {
             ? "Firebase indisponible. Mode démonstration activé."
             : "Mode démonstration : les données restent dans ce navigateur.";
       }
-      return fn();
+      return BG.auth ? BG.auth.initialize().then((allowed) => allowed ? fn() : undefined) : fn();
     }).catch((error) => {
       console.error(error);
       BG.toast(error && error.message ? error.message : "Chargement impossible.");

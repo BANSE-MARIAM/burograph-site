@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#232c5a"><meta name="description" content="Créez gratuitement votre compte client BUROGRAPH.">
+  <title>Créer un compte — BUROGRAPH</title><link rel="stylesheet" href="css/main.css">
+</head>
+<body data-page="register">
+  <a class="skip-link" href="#main">Aller au contenu</a><div id="app-header"></div>
+  <main id="main" class="container">
+    <div class="page-head"><p class="eyebrow">Espace client</p><h1>Créer un compte</h1><p class="lead">Inscrivez-vous pour suivre vos commandes et retrouver vos devis.</p></div>
+    <section id="auth-root" class="panel auth-panel"><form id="register-form" class="form-grid">
+      <label>Prénom<input name="firstName" autocomplete="given-name" maxlength="80" required></label>
+      <label>Nom<input name="lastName" autocomplete="family-name" maxlength="80" required></label>
+      <label>Téléphone<input name="phone" type="tel" autocomplete="tel" maxlength="40" required></label>
+      <label>Email<input name="email" type="email" autocomplete="email" maxlength="160" required></label>
+      <label>Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="8" pattern="(?=.*[A-Z])(?=.*[0-9]).{8,}" title="8 caractères minimum, une majuscule et un chiffre" required></label>
+      <label>Confirmer le mot de passe<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p id="auth-error" class="auth-error form-wide" role="alert"></p>
+      <div class="form-wide stack"><button class="btn btn-navy" type="submit">Créer mon compte</button>
+        <p>Déjà inscrit ? <a data-auth-return href="login.html">Se connecter</a></p></div>
+    </form></section>
+  </main><div id="app-footer"></div>
+  <script src="js/config.js"></script><script src="js/data.js"></script><script src="js/store.js?v=auth-202606"></script>
+  <script src="js/ui.js?v=auth-202606"></script><script src="js/auth.js?v=auth-202606"></script><script src="js/chatbot.js"></script><script src="js/auth-pages.js"></script>
+</body>
+</html>

@@ -88,6 +88,9 @@ h2 { font-size: clamp(1.35rem, 2.4vw, 1.9rem); letter-spacing: -0.02em; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
 .header-actions a { color: white; text-decoration: none; font-weight: 700; font-size: 0.92rem; padding: 8px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
 .header-actions a:hover, .header-actions a[aria-current="page"] { background: rgba(255, 255, 255, 0.1); }
+.header-actions #header-auth-links { display: inline-flex; align-items: center; gap: 6px; }
+.nav-auth-button { border: 0; border-radius: 999px; padding: 8px 10px; background: transparent; color: white; font-weight: 700; cursor: pointer; }
+.nav-auth-button:hover { background: rgba(255, 255, 255, 0.1); }
 .badge { background: var(--gold); color: var(--navy); border-radius: 999px; min-width: 1.3rem; text-align: center; font-size: 0.75rem; padding: 0 5px; }
 .nav-toggle { display: none; border: 1px solid rgba(255, 255, 255, 0.35); background: transparent; color: white; border-radius: 999px; padding: 8px 12px; font-weight: 700; }
 .menu { background: var(--navy-deep); }
@@ -198,6 +201,13 @@ h2 { font-size: clamp(1.35rem, 2.4vw, 1.9rem); letter-spacing: -0.02em; }
 .admin-tabs button { white-space: nowrap; border: 1px solid var(--line); background: white; color: var(--navy); border-radius: 999px; padding: 9px 14px; font-weight: 800; }
 .admin-tabs button.active { background: var(--navy); color: white; border-color: var(--navy); }
 .admin-login { max-width: 460px; margin: 36px auto; }
+.auth-panel { width: min(680px, 100%); margin: 16px auto 28px; padding: 22px; background: white; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.auth-error { color: var(--out); min-height: 1.2em; }
+.auth-error.success { color: var(--ok); }
+#menu-auth-links { display: contents; }
+#auth-required-modal ul { padding-left: 22px; margin: 0; }
+#auth-required-modal li { margin: 4px 0; }
 .admin-thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: var(--gray); }
 .image-preview { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .image-choice { display: flex; flex-direction: column; gap: 6px; width: 120px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }

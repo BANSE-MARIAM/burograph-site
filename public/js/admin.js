@@ -30,13 +30,15 @@
   }
 
   // Formulaire produits : valeurs, catégorie et galerie Cloudinary du produit choisi.
-  function productImagesMarkup(product) {
-    if (!product) return '<p class="muted">Aucune image enregistrée.</p>';
-    return BG.productImages(product).map((url) =>
-      '<label class="image-choice"><img src="' + BG.esc(BG.safeSrc(url)) + '" alt="Image du produit">' +
+  function productImageMarkup(url) {
+    return '<label class="image-choice"><img src="' + BG.esc(BG.safeSrc(url)) + '" alt="Image du produit">' +
       '<span><input type="checkbox" data-remove-image value="' + BG.esc(url) +
-      (removedImageUrls.has(url) ? '" checked> Retirer</span></label>' : '"> Retirer</span></label>')
-    ).join("") || '<p class="muted">Aucune image enregistrée.</p>';
+      (removedImageUrls.has(url) ? '" checked> Retirer</span></label>' : '"> Retirer</span></label>');
+  }
+
+  function productImagesMarkup(product) {
+    return BG.productImages(product).map(productImageMarkup).join("") ||
+      '<p class="muted">Aucune image enregistrée.</p>';
   }
 
   function productContent(products) {
@@ -183,7 +185,7 @@
   function refreshImagePreview(form) {
     const preview = form.querySelector("#image-preview");
     const product = BG.store.product(form.elements.id.value);
-    const retained = productImagesMarkup(product);
+    const retained = BG.productImages(product).map(productImageMarkup);
     clearPreviewUrls();
     const files = Array.from(form.querySelector("#product-images").files || []);
     const newImages = files.map((file) => {
@@ -211,7 +213,10 @@
       const retained = existing ? BG.productImages(existing).filter((url) => !removedImageUrls.has(url)) : [];
       const files = Array.from(form.querySelector("#product-images").files || []);
       const uploaded = [];
-      for (const file of files) uploaded.push(await BG.store.uploadImage(file, id));
+      for (const file of files) {
+        uploaded.push(await BG.store.uploadImage(file, id));
+        console.info("[image-flow] uploaded after push", uploaded);
+      }
       const imageUrls = retained.concat(uploaded);
       const product = {
         id: id,
@@ -231,6 +236,15 @@
         createdAt: existing && existing.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
+      console.info("[image-flow] admin submit", {
+        uploaded: uploaded,
+        imageUrls: imageUrls,
+        productImageUrl: product.imageUrl,
+        productImageUrls: product.imageUrls,
+        productImageValues: BG.productImageValues(product.imageUrl)
+          .concat(BG.productImageValues(product.imageUrls)),
+        productImages: BG.productImages(product)
+      });
       await BG.store.saveProduct(product);
       editingProductId = "";
       removedImageUrls = new Set();
@@ -238,7 +252,11 @@
       BG.toast("Produit enregistré.");
       render();
     } catch (error) {
-      errorNode.textContent = error.message || "Impossible d'enregistrer le produit.";
+      const message = error && typeof error.message === "string" ? error.message :
+        typeof error === "string" ? error :
+        error && typeof error === "object" ? JSON.stringify(error) :
+        "Impossible d'enregistrer le produit.";
+      errorNode.textContent = message || "Impossible d'enregistrer le produit.";
       submit.disabled = false;
     } finally {
       savingProduct = false;
@@ -248,7 +266,8 @@
   // Soumission des formulaires d'administration.
   async function onSubmit(event) {
     const form = event.target;
-    if (form.id === "login-form") {
+    const formId = form.getAttribute("id");
+    if (formId === "login-form") {
       event.preventDefault();
       const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
@@ -261,10 +280,10 @@
       return;
     }
     if (!currentUser) return;
-    if (form.id === "product-form") {
+    if (formId === "product-form") {
       event.preventDefault();
       await handleProductSubmit(form);
-    } else if (form.id === "category-form") {
+    } else if (formId === "category-form") {
       event.preventDefault();
       try {
         await BG.store.saveCategory({ id: form.elements.id.value, name: form.elements.name.value.trim() });
@@ -274,7 +293,7 @@
       } catch (error) {
         BG.toast(error.message || "Impossible d'enregistrer la catégorie.");
       }
-    } else if (form.id === "settings-form") {
+    } else if (formId === "settings-form") {
       event.preventDefault();
       try {
         const value = (name) => form.elements[name].value.trim();

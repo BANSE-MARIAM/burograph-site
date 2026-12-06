@@ -36,10 +36,10 @@ BG.config = {
     appId: "1:456299695964:web:86fa0a6219e7a03c2a3b99",
     measurementId: "G-TV5J32SJEF"
   },
-  cloudinary: {
-    cloudName: "",
-    workerUrl: ""
-  },
+ cloudinary: {
+  cloudName: "eavfp9v4",
+  workerUrl: "https://burograph-cloudinary.mariambanse877.workers.dev"
+},
   emailjs: {
     publicKey: "",
     serviceId: "",
