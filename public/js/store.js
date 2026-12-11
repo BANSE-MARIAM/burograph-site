@@ -447,8 +447,8 @@ BG.store = {
 
   createQuote: async function (quote) {
     const user = await requireVerifiedCustomer();
-    quote.number = await this.nextNumber("PF");
-    quote.createdAt = new Date().toISOString();
+    quote.number = quote.number || await this.nextNumber("PF");
+    quote.createdAt = quote.createdAt || new Date().toISOString();
     quote.userId = user.uid;
     quote.customer.email = user.email;
     if (this.mode === "firebase") {
@@ -456,6 +456,23 @@ BG.store = {
       return quote;
     }
     throw new Error("Les devis nécessitent une connexion Firebase.");
+  },
+
+  sendQuoteByEmail: async function (number) {
+    const user = await requireVerifiedCustomer();
+    if (this.mode !== "firebase") throw new Error("L’envoi des devis nécessite une connexion Firebase.");
+    if (!/^PF-\d{4}-[A-Z0-9]{8}$/i.test(String(number || ""))) {
+      throw new Error("La référence du devis est invalide.");
+    }
+    if (!BG.config.cloudinary.workerUrl) throw new Error("Le service d’envoi des devis n’est pas configuré.");
+    const token = await user.getIdToken();
+    const response = await fetchWithNetworkRetry(BG.config.cloudinary.workerUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify({ action: "send-quote-email", quoteNumber: number })
+    }, "le service d’envoi e-mail");
+    await readJsonResponse(response, "L’envoi du devis par e-mail a échoué.");
+    return true;
   },
 
   // Enregistre une commande du client connecté sans autoriser la modification du stock public.
@@ -559,15 +576,19 @@ BG.store = {
   // Enregistre les messages envoyés par le chatbot et leur statut de traitement.
   addMessage: async function (text) {
     const details = typeof text === "string" ? { message: text, subject: "Message BUROBOT" } : (text || {});
+    const firstName = String(details.firstName || "").trim().slice(0, 80);
+    const lastName = String(details.lastName || "").trim().slice(0, 80);
     const message = {
-      name: String(details.name || "").trim().slice(0, 120),
+      name: String(details.name || [firstName, lastName].filter(Boolean).join(" ")).trim().slice(0, 120),
+      firstName: firstName,
+      lastName: lastName,
       phone: String(details.phone || "").trim().slice(0, 40),
       email: String(details.email || "").trim().slice(0, 160),
       subject: String(details.subject || "Message").trim().slice(0, 160),
       message: String(details.message || details.text || "").trim().slice(0, 2000),
       createdAt: new Date().toISOString(),
       status: "new",
-      source: details.source || "contact"
+      source: String(details.source || "contact").slice(0, 40)
     };
     if (!message.message) throw new Error("Le message ne peut pas être vide.");
     if (this.mode === "firebase") {
@@ -787,11 +808,30 @@ function normalizeProduct(doc) {
   const data = doc.data();
   const normalizedImages = productImageUrls(data);
   const imageUrl = normalizedImages[0] || "";
+  const basePrice = Number(data.price);
+  const validPromoPrice = Number(data.promoPrice) > 0 && Number(data.promoPrice) < basePrice;
+  const hasPromotionFlag = Object.prototype.hasOwnProperty.call(data, "promotion");
+  const isPromotion = hasPromotionFlag ? data.promotion === true : validPromoPrice;
+  const oldPrice = isPromotion
+    ? (Number(data.oldPrice) > 0 ? Number(data.oldPrice) : basePrice)
+    : null;
+  const promoPrice = isPromotion
+    ? (validPromoPrice
+      ? Number(data.promoPrice)
+      : Number(data.discountPercent) > 0 && Number(data.discountPercent) < 100
+        ? Math.round(oldPrice * (1 - Number(data.discountPercent) / 100))
+        : null)
+    : null;
+  const promotion = !!promoPrice && promoPrice > 0 && promoPrice < oldPrice;
   return Object.assign({}, data, {
     id: doc.id,
     imageUrl: imageUrl,
     imageUrls: Array.from(new Set(normalizedImages)),
-    active: data.active !== false
+    active: data.active !== false,
+    promotion: promotion,
+    oldPrice: promotion ? oldPrice : null,
+    promoPrice: promotion ? promoPrice : null,
+    discountPercent: promotion ? Math.round((1 - promoPrice / oldPrice) * 100) : 0
   });
 }
 
@@ -805,6 +845,10 @@ async function migrateLegacyProducts(documents) {
       !Array.isArray(data.imageUrls) ||
       data.imageUrl !== normalized.imageUrl ||
       JSON.stringify(data.imageUrls) !== JSON.stringify(normalized.imageUrls) ||
+      data.promotion !== normalized.promotion ||
+      data.oldPrice !== normalized.oldPrice ||
+      data.promoPrice !== normalized.promoPrice ||
+      data.discountPercent !== normalized.discountPercent ||
       Object.prototype.hasOwnProperty.call(data, "image") ||
       Object.prototype.hasOwnProperty.call(data, "images");
   });
@@ -909,6 +953,30 @@ async function readJsonResponse(response, fallback) {
     throw new Error((detail || fallback) + " (HTTP " + response.status + ").");
   }
   return result;
+}
+
+async function fetchWithNetworkRetry(url, options, service) {
+  let attempts = 0;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    attempts += 1;
+    try {
+      return await fetch(url, options);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      if (attempt < 2 && navigator.onLine !== false) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
+      break;
+    }
+  }
+  const hint = location.protocol === "file:"
+    ? "Ouvre BUROGRAPH via https://buro-graph.web.app ou un serveur local HTTP, pas directement en file://."
+    : navigator.onLine === false
+      ? "Le navigateur est hors connexion. Reconnecte-toi puis réessaie."
+      : "Vérifie la connexion Internet ou un éventuel blocage réseau, puis réessaie.";
+  throw new Error("Impossible de joindre " + service + " après " + attempts +
+    (attempts > 1 ? " tentatives. " : " tentative. ") + hint);
 }
 
 function responseErrorMessage(result) {

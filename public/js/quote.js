@@ -20,7 +20,7 @@ window.BG = window.BG || {};
       '<h2>Coordonnées du client</h2><label>Nom de la structure<input name="company" required maxlength="120"></label>' +
       '<label>Nom du responsable<input name="contact" required maxlength="120"></label><label>Téléphone<input name="phone" type="tel" required maxlength="40"></label>' +
       '<label>E-mail<input name="email" type="email" required maxlength="160"></label><label>Adresse<textarea name="address" required maxlength="500"></textarea></label>' +
-      '<label>RCCM (facultatif)<input name="rccm" maxlength="80"></label><label>NIF (facultatif)<input name="nif" maxlength="80"></label>' +
+      '<label>RCCM (facultatif)<input name="rccm" maxlength="80"></label><label>NCC de l’entreprise (facultatif)<input name="ncc" maxlength="80"></label>' +
       '<p class="muted">Les informations sont utilisées pour établir votre facture proforma.</p><button class="btn btn-gold" type="submit">Générer le devis</button>' +
       '<p id="quote-error" class="stock out" role="alert"></p></form><aside class="summary"><h2>Votre sélection</h2>' +
       lines.map((line) => '<div><strong>' + BG.esc(line.name) + '</strong><span> × ' + line.qty + ' — ' + BG.money(line.unit * line.qty) + '</span></div>').join("") +
@@ -39,12 +39,13 @@ window.BG = window.BG || {};
     const errorNode = document.getElementById("quote-error");
     submit.disabled = true;
     errorNode.textContent = "";
+    let quote;
     try {
       const data = new FormData(form);
       const items = BG.cartLines();
       if (!items.length) throw new Error("Votre panier est vide.");
       const totals = BG.computeTotals(items, BG.promo.get());
-      const quote = await BG.store.createQuote({
+      quote = await BG.store.createQuote({
         customer: {
           company: String(data.get("company")).trim(),
           contact: String(data.get("contact")).trim(),
@@ -52,44 +53,64 @@ window.BG = window.BG || {};
           email: String(data.get("email")).trim(),
           address: String(data.get("address")).trim(),
           rccm: String(data.get("rccm") || "").trim(),
-          nif: String(data.get("nif") || "").trim()
+          ncc: String(data.get("ncc") || "").trim()
         },
         items: items,
         totals: totals,
         status: "en_attente"
       });
-      renderQuote(quote);
     } catch (error) {
       errorNode.textContent = error.message || "La création du devis a échoué.";
       submit.disabled = false;
+      return;
     }
+
+    renderQuote(quote);
   }
 
   function renderQuote(quote) {
     displayingQuote = true;
     const customer = quote.customer;
     const totals = quote.totals;
+    const emailAction = '<p class="muted">Fonction d’envoi automatique disponible prochainement.</p>';
     root.innerHTML = '<div class="actions no-print"><button type="button" class="btn btn-navy" id="quote-print">Imprimer / enregistrer en PDF</button>' +
-      '<a class="btn btn-gold" id="quote-email">Préparer un e-mail</a><a class="btn btn-ghost" href="compte.html">Mes documents</a></div>' +
-      '<article class="sheet" id="quote-sheet"><div class="sheet-head"><div><p class="eyebrow">BUROGRAPH · ' + BG.esc(BG.config.company.tagline) +
+      emailAction + '<a class="btn btn-ghost" href="compte.html#quotes">Mes devis</a></div>' +
+      '<p id="quote-status" role="status">Le devis a été généré avec succès.</p>' +
+      '<article class="sheet" id="quote-sheet"><img class="sheet-watermark" src="assets/logo.jpg" alt="" aria-hidden="true"><div class="sheet-head"><div><p class="eyebrow">BUROGRAPH · ' + BG.esc(BG.config.company.tagline) +
       '</p><h2>FACTURE PROFORMA</h2><p>Référence : <strong>' + BG.esc(quote.number) + '</strong></p><p>Date : ' + BG.formatDate(quote.createdAt) +
       '</p></div><img src="assets/logo-mark.jpg" alt="Logo BUROGRAPH"></div><div class="sheet-parties"><div><strong>BUROGRAPH</strong><p>' +
       BG.esc(BG.config.company.address || "Fournitures scolaires, bureautiques et informatiques") + '</p><p>' + BG.esc(BG.config.company.phone || "") +
       '</p><p>' + BG.esc(BG.config.company.email || "") + '</p></div><div><strong>Client</strong><p>' + BG.esc(customer.company) + '</p><p>' +
       BG.esc(customer.contact) + '</p><p>' + BG.esc(customer.phone) + '</p><p>' + BG.esc(customer.email) + '</p><p>' + BG.esc(customer.address) +
-      '</p><p>RCCM : ' + BG.esc(customer.rccm || "—") + ' · NIF : ' + BG.esc(customer.nif || "—") + '</p>' +
+      '</p><p>RCCM : ' + BG.esc(customer.rccm || "—") + ' · NCC de l’entreprise : ' +
+      BG.esc(customer.ncc || customer.nif || "—") + '</p>' +
       (customer.logo ? '<img class="client-logo" src="' + BG.esc(customer.logo) + '" alt="Logo client">' : "") + '</div></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>Référence</th><th>Désignation</th><th class="num">Qté</th><th class="num">Prix unitaire</th><th class="num">Total</th></tr></thead><tbody>' +
+      '<table class="sheet-table"><colgroup><col class="col-ref"><col class="col-description"><col class="col-quantity"><col class="col-price"><col class="col-total"></colgroup>' +
+      '<thead><tr class="sheet-repeat-head"><th colspan="5"><div class="sheet-repeat-content"><strong>BUROGRAPH · FACTURE PROFORMA</strong><span>Référence : ' +
+      BG.esc(quote.number) + " · " + BG.formatDate(quote.createdAt) + '</span></div></th></tr><tr class="sheet-column-head"><th scope="col">Référence</th>' +
+      '<th scope="col">Désignation</th><th scope="col" class="num">Qté</th><th scope="col" class="num">Prix TTC</th><th scope="col" class="num">Total TTC</th></tr></thead><tbody>' +
       quote.items.map((line) => '<tr><td>' + BG.esc(line.ref) + '</td><td>' + BG.esc(line.name) + '</td><td class="num">' + line.qty +
       '</td><td class="num">' + BG.money(line.unit) + '</td><td class="num">' + BG.money(line.unit * line.qty) + '</td></tr>').join("") +
-      '</tbody></table></div><div class="sheet-totals">' + BG.totalsHtml(totals) + '</div><p class="sheet-note">Devis valable ' +
-      BG.config.quoteValidityDays + ' jours. Prix TTC en FCFA. Document proforma, non acquitté.</p></article>';
+      '</tbody></table><div class="sheet-final"><div class="sheet-totals">' + BG.totalsHtml(totals) + '</div><p class="sheet-note">Devis valable ' +
+      BG.config.quoteValidityDays + ' jours. Prix TTC en FCFA. Document proforma, non acquitté.</p></div></article>';
     document.title = quote.number + " — BUROGRAPH";
     document.getElementById("quote-print").addEventListener("click", () => window.print());
-    const subject = encodeURIComponent("Facture proforma " + quote.number + " — BUROGRAPH");
-    const body = encodeURIComponent("Bonjour " + customer.contact + ",\n\nVeuillez trouver les détails du devis " + quote.number +
-      " dans la page BUROGRAPH. Total : " + BG.money(totals.total) + ".\nPour joindre le PDF, utilisez l'impression/enregistrement PDF de votre navigateur.\n\nBUROGRAPH");
-    document.getElementById("quote-email").href = "mailto:" + encodeURIComponent(customer.email) + "?subject=" + subject + "&body=" + body;
+    const emailButton = document.getElementById("quote-email");
+    if (emailButton) {
+      emailButton.addEventListener("click", async () => {
+        emailButton.disabled = true;
+        const statusNode = document.getElementById("quote-status");
+        try {
+          statusNode.textContent = "Envoi du devis à " + customer.email + "…";
+          await BG.store.sendQuoteByEmail(quote.number);
+          emailButton.textContent = "E-mail envoyé";
+          statusNode.textContent = "Le devis a été envoyé par e-mail à " + customer.email + ".";
+        } catch (error) {
+          statusNode.textContent = error.message || "L’envoi du devis par e-mail a échoué.";
+          emailButton.disabled = false;
+        }
+      });
+    }
   }
 
   document.addEventListener("bg:data", () => {

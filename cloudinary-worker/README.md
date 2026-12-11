@@ -1,6 +1,8 @@
 # Worker Cloudinary de BUROGRAPH
 
-Cette Worker signe les envois et suppressions Cloudinary après avoir vérifié le jeton Firebase et le rôle `admin` dans `users/{uid}`. Les secrets Cloudinary ne sont jamais intégrés au site.
+Cette Worker signe les envois et suppressions d’images Cloudinary après avoir vérifié le jeton Firebase et le rôle `admin` dans `users/{uid}`. Elle peut aussi envoyer le récapitulatif d’un devis par e-mail au client propriétaire avec Resend. Les secrets Cloudinary et Resend restent dans la Worker.
+
+Pour `send-quote-email`, la Worker vérifie que le devis appartient au client connecté, puis envoie par Resend sa référence, sa date, les coordonnées client, les lignes de produits et les montants TTC. Aucun PDF de devis n’est téléversé ou joint. Le client peut imprimer le devis affiché sur le site ou l’enregistrer en PDF depuis la boîte de dialogue d’impression du navigateur.
 
 ## Configuration et déploiement
 
@@ -12,17 +14,24 @@ Cette Worker signe les envois et suppressions Cloudinary après avoir vérifié 
    ```
 
 3. Connectez ce compte à `/admin.html`. Si son adresse n'est pas encore vérifiée, le site envoie un lien de vérification. Après vérification et reconnexion, le site crée automatiquement `users/{uid}` avec `role: "admin"`. Aucun autre compte ne peut s'attribuer ce rôle.
-4. Dans Cloudinary, notez le **Cloud name**, l'**API Key** et l'**API Secret**. Modifiez `wrangler.toml` : renseignez `CLOUDINARY_CLOUD_NAME` et vérifiez `FIREBASE_PROJECT_ID`.
+4. Dans Cloudinary, notez le **Cloud name**, l'**API Key** et l'**API Secret**. Modifiez `wrangler.toml` : renseignez `CLOUDINARY_CLOUD_NAME` pour les images produits et vérifiez `FIREBASE_PROJECT_ID`.
 5. Depuis ce dossier, utilisez Wrangler puis enregistrez les secrets :
 
    ```powershell
    npx wrangler secret put CLOUDINARY_API_KEY
    npx wrangler secret put CLOUDINARY_API_SECRET
+   ```
+
+6. Dans Resend, vérifiez un domaine expéditeur, renseignez `RESEND_FROM_EMAIL` dans `wrangler.toml`, puis ajoutez la clé API comme secret Worker :
+
+   ```powershell
+   npx wrangler secret put RESEND_API_KEY
    npx wrangler deploy
    ```
 
-6. Copiez l'URL de la Worker publiée dans `public/js/config.js`, dans `BG.config.cloudinary.workerUrl`, et mettez le même Cloud name dans `BG.config.cloudinary.cloudName`.
-7. Depuis la racine du projet, déployez le site :
+   La clé API est saisie à l'invite Wrangler; ne la placez jamais dans `config.js` ni dans le dépôt.
+7. Copiez l'URL de la Worker publiée dans `public/js/config.js`, dans `BG.config.cloudinary.workerUrl`, et mettez le même Cloud name dans `BG.config.cloudinary.cloudName`.
+8. Depuis la racine du projet, déployez le site :
 
    ```powershell
    firebase deploy --only hosting --project buro-graph

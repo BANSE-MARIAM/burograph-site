@@ -35,64 +35,61 @@ window.BG = window.BG || {};
     }).join("");
   }
 
-  function promoDetails(slide) {
-    if (slide.productId) {
-      const product = BG.store.product(slide.productId);
-      return {
-        title: slide.title,
-        text: product ? product.name + " : " + BG.money(BG.priceOf(product)) + "." : "Consultez les produits disponibles au catalogue.",
-        href: product ? "produit.html?id=" + encodeURIComponent(product.id) : "catalogue.html",
-        product: product,
-        image: product && BG.productImages(product)[0] || "",
-        oldPrice: product && product.price,
-        price: product && BG.priceOf(product)
-      };
-    }
-    if (slide.freeShipping) {
-      const amount = new Intl.NumberFormat("fr-FR").format(BG.config.freeShippingFrom);
-      return {
-        title: "Livraison offerte dès " + amount + " " + BG.config.currency,
-        text: slide.text,
-        href: slide.href
-      };
-    }
-    return { title: slide.title, text: slide.text, href: slide.href };
-  }
-
   function renderPromotions() {
     const root = document.getElementById("promo-root");
     if (!root) return;
     clearInterval(timer);
-    const slides = BG.promos.filter((slide) => {
-      if (!slide.productId) return false;
-      const product = BG.store.product(slide.productId);
-      return product && BG.priceOf(product) < product.price;
-    });
+    const activeProducts = BG.store.products().filter((product) => product.active !== false);
+    const promotedProducts = activeProducts.filter((product) => product.promotion === true);
+    const isPromotionFallback = promotedProducts.length === 0;
+    const slides = isPromotionFallback
+      ? activeProducts.slice().sort((first, second) =>
+        (Number(second.sales) || 0) - (Number(first.sales) || 0) ||
+        (Number(second.views) || 0) - (Number(first.views) || 0)
+      ).slice(0, 4)
+      : promotedProducts;
     if (!slides.length) {
-      root.innerHTML = '<div class="promo-empty"><strong>Offres BUROGRAPH</strong><span>Découvrez nos sélections et tarifs dans le catalogue.</span>' +
+      root.innerHTML = '<div class="promo-empty"><strong>Offres BUROGRAPH</strong><span>Découvrez les produits disponibles au catalogue.</span>' +
         '<a class="btn btn-primary" href="catalogue.html">Voir le catalogue</a></div>';
       return;
     }
-    root.innerHTML = '<div class="promo-track">' + slides.map((slide, slideIndex) => {
-      const details = promoDetails(slide);
-      const image = details.image || slide.image || ["assets/pub.jpg", "assets/pub3.jpg", "assets/pub2.jpg"][slideIndex % 3];
-      const imageMarkup = details.product
-        ? (details.image ? BG.productImage(details.product, "promo-photo") : BG.productPlaceholder(details.product))
-        : '<img class="promo-photo" src="' + BG.esc(image) + '" alt="" loading="lazy" decoding="async">';
-      const saving = details.oldPrice && details.price && details.price < details.oldPrice
-        ? '<span class="promo-saving">−' + Math.round((1 - details.price / details.oldPrice) * 100) + ' %</span>'
-        : "";
-      const pricing = details.oldPrice
-        ? '<div class="promo-pricing">' + (details.price < details.oldPrice ? '<s>' + BG.money(details.oldPrice) + '</s>' : '') +
-          '<strong>' + BG.money(details.price) + '</strong></div>'
-        : '<span class="promo-note">Pour les écoles, les bureaux et les entreprises</span>';
-      return '<article class="promo-slide tone-' + BG.esc(slide.tone) + '" data-promo-index="' + slideIndex + '">' +
-        '<div class="promo-image">' + imageMarkup + '</div><div class="promo-copy"><p class="eyebrow">' +
-        BG.esc(slide.kicker) + '</p>' + saving + '<h3>' + BG.esc(details.title) + '</h3><p>' + BG.esc(details.text) +
-        '</p>' + pricing + '<a class="btn btn-primary" href="' + BG.esc(details.href) + '">' +
-        (details.product ? "Découvrir le produit" : "Découvrir l'offre") + ' <span aria-hidden="true">→</span></a></div></article>';
+    root.innerHTML = '<div class="promo-track">' + slides.map((product, slideIndex) => {
+      const currentPrice = BG.priceOf(product);
+      const oldPrice = Number(product.oldPrice) > currentPrice ? Number(product.oldPrice) : Number(product.price);
+      const discountPercent = Number(product.discountPercent) ||
+        (oldPrice > currentPrice ? Math.round((1 - currentPrice / oldPrice) * 100) : 0);
+      const description = String(product.description || "Découvrez ce produit dans notre catalogue.")
+        .trim().replace(/\s+/g, " ");
+      const shortDescription = description.length > 150 ? description.slice(0, 147).trimEnd() + "…" : description;
+      const category = BG.categoryLabel(product.category);
+      const stock = BG.stockMeta(product.stock);
+      const saving = !isPromotionFallback && discountPercent > 0
+        ? '<span class="promo-saving" aria-label="Réduction de ' + discountPercent + ' pour cent"><strong>−' +
+          discountPercent + ' %</strong><small>OFFRE</small></span>'
+        : '<span class="promo-saving promo-saving-popular"><strong>TOP</strong><small>VENTE</small></span>';
+      const pricing = '<div class="promo-pricing">' +
+        (!isPromotionFallback && oldPrice > currentPrice
+          ? '<div class="promo-old-price"><span>Ancien prix</span><s>' + BG.money(oldPrice) + '</s></div>'
+          : '<span class="promo-price-label">Prix à découvrir</span>') +
+        '<strong>' + BG.money(currentPrice) + '</strong></div>';
+      const imageMarkup = BG.productImages(product).length
+        ? BG.productImage(product, "promo-photo")
+        : BG.productPlaceholder(product);
+      return '<article class="promo-slide" data-promo-index="' + slideIndex + '">' +
+        '<div class="promo-copy"><p class="promo-kicker"><span class="promo-kicker-mark"></span>' +
+        (isPromotionFallback ? "Les plus populaires" : "Offre du moment") + '<span class="promo-kicker-divider"></span>' +
+        BG.esc(category) + '</p><h3>' + BG.esc(product.name) + '</h3><p class="promo-description">' +
+        BG.esc(shortDescription) + '</p>' + pricing + '<div class="promo-actions">' +
+        '<a class="btn promo-discover" href="produit.html?id=' + encodeURIComponent(product.id) +
+        '">Découvrir <span aria-hidden="true">↗</span></a>' +
+        '<button class="btn promo-add" type="button" data-add="' + BG.esc(product.id) +
+        (stock.canBuy ? "" : " disabled") + '"><span aria-hidden="true">＋</span> ' +
+        (stock.canBuy ? "Ajouter au panier" : "Rupture de stock") + '</button></div></div>' +
+        '<div class="promo-visual"><span class="promo-orbit promo-orbit-one"></span><span class="promo-orbit promo-orbit-two"></span>' +
+        saving + '<div class="promo-product">' + imageMarkup + '</div><span class="promo-visual-caption">BUROGRAPH <i>•</i> ' +
+        (isPromotionFallback ? "SÉLECTION CLIENTS" : "SÉLECTION SPÉCIALE") + '</span></div></article>';
     }).join("") + '</div><button class="promo-arrow prev" type="button" aria-label="Offre précédente">‹</button><button class="promo-arrow next" type="button" aria-label="Offre suivante">›</button><div class="promo-dots">' +
-      slides.map((_, dot) => '<button type="button" aria-label="Afficher l’offre ' + (dot + 1) + '"></button>').join("") + "</div>";
+      slides.map((_, dot) => '<button type="button" aria-label="Afficher le produit ' + (dot + 1) + '"></button>').join("") + "</div>";
 
     index = index % slides.length;
     const track = root.querySelector(".promo-track");
@@ -104,6 +101,18 @@ window.BG = window.BG || {};
     root.querySelector(".next").addEventListener("click", () => go(index + 1));
     root.querySelector(".prev").addEventListener("click", () => go(index - 1));
     dots.querySelectorAll("button").forEach((button, dot) => button.addEventListener("click", () => go(dot)));
+    let touchStartX = null;
+    root.onpointerdown = (event) => {
+      touchStartX = event.pointerType === "touch" ? event.clientX : null;
+    };
+    root.onpointerup = (event) => {
+      if (touchStartX === null) return;
+      const distance = event.clientX - touchStartX;
+      touchStartX = null;
+      if (Math.abs(distance) < 45 || event.target.closest("a, button")) return;
+      go(index + (distance < 0 ? 1 : -1));
+    };
+    root.onpointercancel = () => { touchStartX = null; };
     showSlide(track, dots);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const resume = () => {

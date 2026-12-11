@@ -136,7 +136,7 @@ service cloud.firestore {
         ])
         && request.resource.data.customer is map
         && request.resource.data.customer.keys().hasOnly([
-          "company", "contact", "phone", "email", "address", "rccm", "nif"
+          "company", "contact", "phone", "email", "address", "rccm", "nif", "ncc"
         ])
         && request.resource.data.customer.company is string
         && request.resource.data.customer.company.size() > 0
@@ -167,10 +167,14 @@ service cloud.firestore {
 
     match /messages/{messageId} {
       allow create: if request.resource.data.keys().hasOnly([
-          "name", "phone", "email", "subject", "message", "createdAt", "status", "source"
+          "name", "firstName", "lastName", "phone", "email", "subject", "message", "createdAt", "status", "source"
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 120
+        && (!request.resource.data.keys().hasAny(["firstName"]) ||
+          (request.resource.data.firstName is string && request.resource.data.firstName.size() <= 80))
+        && (!request.resource.data.keys().hasAny(["lastName"]) ||
+          (request.resource.data.lastName is string && request.resource.data.lastName.size() <= 80))
         && request.resource.data.phone is string
         && request.resource.data.phone.size() <= 40
         && request.resource.data.email is string

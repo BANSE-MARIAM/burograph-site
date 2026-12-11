@@ -32,13 +32,25 @@ window.BG = window.BG || {};
   // La propriété image est conservée pour afficher la photo définie plus haut.
   BG.seed = raw.map(function (product) {
     const imageUrls = Array.isArray(product.images) ? product.images.slice() : (product.image ? [product.image] : []);
+    const hasPromotionPrice = typeof product.promoPrice === "number" &&
+      product.promoPrice > 0 && product.promoPrice < product.price;
+    const promotion = Object.prototype.hasOwnProperty.call(product, "promotion")
+      ? product.promotion === true
+      : hasPromotionPrice;
+    const promoPrice = promotion && hasPromotionPrice ? product.promoPrice : null;
+    const oldPrice = promoPrice ? (Number(product.oldPrice) > 0 ? Number(product.oldPrice) : product.price) : null;
     return {
       id: product.id,
       name: product.name,
       ref: product.ref,
       category: product.category,
       price: product.price,
-      promoPrice: product.promoPrice || null,
+      promoPrice: promoPrice,
+      promotion: !!promoPrice,
+      oldPrice: oldPrice,
+      discountPercent: promoPrice
+        ? (Number(product.discountPercent) || Math.round((1 - promoPrice / oldPrice) * 100))
+        : 0,
       stock: product.stock,
       sales: product.sales,
       views: product.views,
@@ -61,11 +73,4 @@ window.BG = window.BG || {};
     { id: "informatique", name: "Informatique" }
   ];
 
-  // OFFRES DE LA PAGE D'ACCUEIL : modifiez le texte, le lien et le style de chaque promotion.
-  BG.promos = [
-    { kicker: "Rentrée scolaire", title: "Offre sur le cahier étudiant 200 pages", text: "Consultez le prix actuel dans le catalogue.", productId: "cahier-etudiant-200", href: "produit.html?id=cahier-etudiant-200", tone: "gold" },
-    { kicker: "Informatique", title: "Promotion sur les imprimantes HP", text: "Découvrez les prix disponibles dans notre catalogue.", productId: "imprimante-hp-laser", href: "produit.html?id=imprimante-hp-laser", tone: "navy" },
-    { kicker: "Livraison", title: "Livraison offerte", text: "Pour les écoles, les bureaux et les entreprises, sur toute l'étendue du territoire.", freeShipping: true, href: "catalogue.html", tone: "navy" },
-    { kicker: "Saison", title: "Offres spéciales rentrée scolaire", text: "Cahiers, stylos, cartables et kits de géométrie disponibles en volume.", href: "catalogue.html?cat=scolaire", tone: "gold" }
-  ];
 })();

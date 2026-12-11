@@ -54,9 +54,13 @@
       '<label>Nom<input name="name" required value="' + BG.esc(product ? product.name : "") + '"></label>' +
       '<label>Référence<input name="ref" value="' + BG.esc(product ? product.ref || "" : "") + '"></label>' +
       '<label>Catégorie<select name="category" required>' + categoryOptions + "</select></label>" +
-      '<label>Prix (FCFA)<input name="price" type="number" min="0" step="1" required value="' + BG.esc(product ? product.price : "") + '"></label>' +
-      '<label>Prix promotionnel<input name="promoPrice" type="number" min="0" step="1" value="' +
+      '<label>Prix normal / ancien prix (FCFA)<input name="price" type="number" min="0" step="1" required value="' + BG.esc(product ? product.price : "") + '"></label>' +
+      '<label class="check-row"><input name="promotion" type="checkbox"' + (product && product.promotion ? " checked" : "") +
+      '> Produit en promotion</label>' +
+      '<label>Prix promotionnel<input name="promoPrice" type="number" min="1" step="1" value="' +
       BG.esc(product && product.promoPrice != null ? product.promoPrice : "") + '"></label>' +
+      '<label>Pourcentage de réduction<input name="discountPercent" type="number" min="1" max="99" step="1" value="' +
+      BG.esc(product && product.discountPercent ? product.discountPercent : "") + '"></label>' +
       '<label>Stock<input name="stock" type="number" min="0" step="1" value="' + BG.esc(product ? product.stock || 0 : 0) + '"></label>' +
       '<label>Marque<input name="brand" value="' + BG.esc(product ? product.brand || "" : "") + '"></label>' +
       '<label class="form-wide">Description<textarea name="description" rows="3">' + BG.esc(product ? product.description || "" : "") + "</textarea></label>" +
@@ -210,6 +214,30 @@
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       if (!id) throw new Error("Ajoute une référence ou un nom valide au produit.");
       if (!existing && BG.store.product(id)) throw new Error("Cette référence existe déjà. Choisis une autre référence.");
+      const promotion = values.get("promotion") === "on";
+      const enteredPrice = Number(values.get("price"));
+      let oldPrice = null;
+      let promoPrice = null;
+      let discountPercent = 0;
+      if (promotion) {
+        oldPrice = enteredPrice;
+        const enteredPromoPrice = values.get("promoPrice") === "" ? null : Number(values.get("promoPrice"));
+        const enteredDiscount = values.get("discountPercent") === "" ? null : Number(values.get("discountPercent"));
+        if (!Number.isFinite(oldPrice) || oldPrice <= 0) {
+          throw new Error("Saisis un prix normal valide pour activer la promotion.");
+        }
+        if (enteredPromoPrice !== null) {
+          promoPrice = enteredPromoPrice;
+        } else if (enteredDiscount !== null && enteredDiscount > 0 && enteredDiscount < 100) {
+          promoPrice = Math.round(oldPrice * (1 - enteredDiscount / 100));
+        } else {
+          throw new Error("Saisis le prix promotionnel ou un pourcentage de réduction entre 1 et 99.");
+        }
+        if (!Number.isFinite(promoPrice) || promoPrice <= 0 || promoPrice >= oldPrice) {
+          throw new Error("Le prix promotionnel doit être supérieur à 0 et inférieur à l’ancien prix.");
+        }
+        discountPercent = Math.round((1 - promoPrice / oldPrice) * 100);
+      }
       const retained = existing ? BG.productImages(existing).filter((url) => !removedImageUrls.has(url)) : [];
       const files = Array.from(form.querySelector("#product-images").files || []);
       const uploaded = [];
@@ -225,8 +253,11 @@
         description: String(values.get("description") || "").trim(),
         category: String(values.get("category") || ""),
         brand: String(values.get("brand") || "").trim(),
-        price: Number(values.get("price")),
-        promoPrice: values.get("promoPrice") === "" ? null : Number(values.get("promoPrice")),
+        price: promotion ? oldPrice : enteredPrice,
+        promotion: promotion,
+        oldPrice: oldPrice,
+        promoPrice: promoPrice,
+        discountPercent: discountPercent,
         stock: Number(values.get("stock") || 0),
         active: values.get("active") === "on",
         isNew: values.get("isNew") === "on",

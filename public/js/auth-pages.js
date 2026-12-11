@@ -186,9 +186,12 @@ async function renderAccount(root, showError) {
   const records = await BG.store.getCustomerRecords(user.uid);
   const orders = records.orders.map((order) => '<article class="panel"><h3>Commande ' + BG.esc(order.number) + '</h3><p>' +
     BG.formatDateTime(order.createdAt) + ' · ' + BG.money(order.totals.total) + '</p><p>État : ' + BG.esc(order.status || "nouvelle") + '</p></article>');
-  const quotes = records.quotes.map((quote) => '<article class="panel"><h3>Devis ' + BG.esc(quote.number) + '</h3><p>' +
-    BG.formatDateTime(quote.createdAt) + ' · ' + BG.money(quote.totals.total) + '</p><a class="btn btn-ghost" href="devis.html?quote=' +
-    encodeURIComponent(quote.number) + '">Consulter / télécharger</a></article>');
+  const quotes = records.quotes.map((quote) => {
+    const quotePage = "devis.html?quote=" + encodeURIComponent(quote.number);
+    return '<article class="panel"><h3>Devis ' + BG.esc(quote.number) + '</h3><p>' +
+      BG.formatDateTime(quote.createdAt) + ' · ' + BG.money(quote.totals.total) + '</p><div class="product-actions">' +
+      '<a class="btn btn-outline" href="' + quotePage + '">Consulter le devis</a></div></article>';
+  });
   root.innerHTML = '<section class="panel stack"><h2>Profil</h2><form id="profile-form" class="form-grid">' +
     '<label>Prénom<input name="firstName" required maxlength="80" value="' + BG.esc(profile.firstName || "") + '"></label>' +
     '<label>Nom<input name="lastName" required maxlength="80" value="' + BG.esc(profile.lastName || "") + '"></label>' +

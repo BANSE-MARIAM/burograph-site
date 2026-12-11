@@ -5,3 +5,6 @@ compatibility_date = "2025-01-01"
 [vars]
 FIREBASE_PROJECT_ID = "buro-graph"
 CLOUDINARY_CLOUD_NAME = "eavfp9v4"
+RESEND_FROM_EMAIL = "BUROGRAPH <onboarding@resend.dev>"
+# Set this to an address on a domain verified with Resend before deploying.
+# RESEND_FROM_EMAIL = "BUROGRAPH <devis@your-verified-domain.com>"

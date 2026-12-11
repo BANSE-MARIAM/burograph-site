@@ -62,7 +62,8 @@ BG.orderedCategories = function () {
 };
 
 BG.priceOf = function (product) {
-  if (typeof product.promoPrice === "number" && product.promoPrice > 0 && product.promoPrice < product.price) {
+  if (product.promotion !== false &&
+    typeof product.promoPrice === "number" && product.promoPrice > 0 && product.promoPrice < product.price) {
     return product.promoPrice;
   }
   return product.price;
@@ -161,6 +162,11 @@ BG.icon = function (name) {
     book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"></path><path d="M4 5.5V19"></path>',
     desk: '<rect x="3" y="8" width="18" height="8" rx="1"></rect><path d="M7 16v3M17 16v3M8 8V6h8v2"></path>',
     screen: '<rect x="3" y="4" width="18" height="12" rx="1"></rect><path d="M8 20h8M12 16v4"></path>',
+    phone: '<path d="M5 3h4l2 5-2.5 1.5a15 15 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2C10 20 4 14 3 5a2 2 0 0 1 2-2z"></path>',
+    whatsapp: '<path d="M20.2 11.6a8.2 8.2 0 0 1-12.1 7.2L4 20l1.2-3.9a8.2 8.2 0 1 1 15-4.5z"></path><path d="M8.5 8.2c.3-.5.6-.5.9-.5h.5l.8 2-.8.9a6 6 0 0 0 2.7 2.7l.9-.8 2 .8v.5c0 .3 0 .6-.5.9-.5.3-1.1.5-1.7.3-2.1-.6-4.5-3-5.1-5.1-.2-.6 0-1.2.3-1.7z"></path>',
+    email: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path>',
+    location: '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"></path><circle cx="12" cy="10" r="2.5"></circle>',
+    clock: '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>',
     box: '<path d="M3 8l9-4 9 4-9 4-9-4z"></path><path d="M3 8v8l9 4 9-4V8M12 12v8"></path>'
   };
   return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || paths.box) + "</svg>";
@@ -193,7 +199,7 @@ BG.promo = {
   set: function (value) { localStorage.setItem("bg_promo", value); }
 };
 
-// CALCULS COMMANDE : remises, livraison, TVA et total à payer.
+// Calcul des montants TTC, des remises et de la livraison.
 BG.computeTotals = function (lines, promoCode) {
   const subtotal = lines.reduce((sum, line) => sum + line.unit * line.qty, 0);
   const code = String(promoCode || "").trim().toUpperCase();
@@ -221,8 +227,7 @@ BG.totalsHtml = function (totals) {
   return '<div class="totals"><div><span>Sous-total</span><strong>' + BG.money(totals.subtotal) + "</strong></div><div><span>Remise" +
     (totals.rate ? " (" + Math.round(totals.rate * 100) + " %)" : "") + "</span><strong>" + (totals.discount ? "−" + BG.money(totals.discount) : BG.money(0)) +
     "</strong></div><div><span>Livraison</span><strong>" + (totals.shipping ? BG.money(totals.shipping) : "Offerte") +
-    '</strong></div><div><span>TVA incluse (' + Math.round(BG.config.tvaRate * 100) + " %)</span><strong>" + BG.money(totals.tva) +
-    '</strong></div><div class="grand"><span>Total</span><strong>' + BG.money(totals.total) + "</strong></div></div>";
+    '</strong></div><div class="grand"><span>TOTAL TTC À PAYER</span><strong>' + BG.money(totals.total) + "</strong></div></div>";
 };
 
 BG.promoMessage = function (totals) {
@@ -368,9 +373,10 @@ BG.mountShell = function () {
     '<p data-company-setting="tagline">' + BG.esc(BG.config.company.tagline) + '</p><p data-company-setting="slogan">' + BG.esc(BG.config.company.slogan) +
     '</p><div class="footer-social" aria-label="Réseaux sociaux" id="footer-social-links"></div></div>' +
     '<div><h3>Nos univers</h3><div id="footer-categories">' + footerCategoryLinks() + '</div><a href="catalogue.html">Tout le catalogue</a></div>' +
-    '<div><h3>À votre service</h3><a href="devis.html">Demander un devis</a><a href="compte.html">Mon compte</a><p data-company-setting="hours">' +
-    BG.esc(BG.config.company.hours) + '</p><p data-company-setting="delivery">' + BG.esc(BG.config.company.delivery) +
-    '</p><div id="footer-contact-info">' + contactLine() + "</div></div></div><div class=\"container legal\"><p>© " + new Date().getFullYear() +
+    '<div class="footer-contact-column"><h3>Contact</h3><div id="footer-contact-info">' + contactLine() +
+    '</div><div class="footer-contact-links"><a class="footer-contact-cta" href="devis.html">Demander un devis</a>' +
+    '<a href="contact.html">Nous écrire</a><a href="compte.html">Mon compte</a></div><p class="footer-delivery" data-company-setting="delivery">' +
+    BG.esc(BG.config.company.delivery) + "</p></div></div><div class=\"container legal\"><p>© " + new Date().getFullYear() +
     ' BUROGRAPH. Tous droits réservés. <span id="mode-note"></span></p></div></footer>';
 
   document.body.insertAdjacentHTML("beforeend", '<div id="toasts" class="toasts" aria-live="polite"></div>');
@@ -426,7 +432,7 @@ function refreshShellSettings() {
   }).join("");
 }
 
-// Petits utilitaires de navigation et de contact utilisés par l'en-tête.
+// Petits utilitaires de navigation et d’affichage des coordonnées du footer.
 function navLink(href, label, active) {
   return '<a href="' + href + '"' + (active ? ' aria-current="page"' : "") + ">" + label + "</a>";
 }
@@ -434,11 +440,33 @@ function navLink(href, label, active) {
 function contactLine() {
   const company = BG.config.company;
   const bits = [];
-  if (company.phone) bits.push('<a href="tel:' + BG.esc(company.phone.replace(/\s/g, "")) + '">' + BG.esc(company.phone) + "</a>");
-  if (company.whatsapp) bits.push('<a href="https://wa.me/' + BG.esc(company.whatsapp.replace(/\D/g, "")) + '">WhatsApp</a>');
-  if (company.email) bits.push('<a href="mailto:' + BG.esc(company.email) + '">' + BG.esc(company.email) + "</a>");
-  if (company.address) bits.push("<p>" + BG.esc(company.address) + "</p>");
-  return bits.join("");
+  const phone = String(company.phone || "").trim();
+  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneHref = phoneDigits ? (phone.startsWith("+") ? "+" : "") + phoneDigits : "";
+  const whatsapp = String(company.whatsapp || "").trim();
+  const whatsappDigits = whatsapp.replace(/\D/g, "");
+  const email = String(company.email || "").trim();
+  const emailHref = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "mailto:" + email : "";
+
+  if (phone) bits.push(footerContactItem("phone", "Téléphone", phone, phoneHref ? "tel:" + phoneHref : ""));
+  if (whatsapp) bits.push(footerContactItem("whatsapp", "WhatsApp", "Écrivez-nous sur WhatsApp",
+    whatsappDigits ? "https://wa.me/" + whatsappDigits : "", whatsappDigits ? "_blank" : ""));
+  if (email) bits.push(footerContactItem("email", "Email", email, emailHref));
+  if (company.address) bits.push(footerContactItem("location", "Adresse", company.address));
+  if (company.hours) bits.push(footerContactItem("clock", "Horaires", company.hours));
+  if (!phone && !whatsapp && !email && !company.address) {
+    bits.push('<p class="footer-contact-empty">Pour toute question, <a href="contact.html">écrivez-nous via le formulaire de contact.</a></p>');
+  }
+  return '<div class="footer-contact-list">' + bits.join("") + "</div>";
+}
+
+function footerContactItem(icon, label, value, href, target) {
+  const content = href
+    ? '<a href="' + BG.esc(href) + '"' + (target ? ' target="' + target + '" rel="noopener noreferrer"' : "") + '>' + BG.esc(value) + "</a>"
+    : "<span>" + BG.esc(value) + "</span>";
+  return '<div class="footer-contact-item"><span class="footer-contact-icon" aria-hidden="true">' + BG.icon(icon) +
+    '</span><div class="footer-contact-copy"><span class="footer-contact-label">' + BG.esc(label) +
+    "</span>" + content + "</div></div>";
 }
 
 // Met à jour le nombre d'articles affiché dans l'icône du panier.
